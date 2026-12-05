@@ -38,3 +38,10 @@
 #SCRON --partition=hpg-default
 #SCRON --job-name=scron-lori-alerts
 */15 * * * * /home/p.chang/librarian/scron_env.sh '/home/p.chang/bin/lori --check-alerts'
+
+# --- grid proxy: renew ~/private/x509_proxy daily (7-day CMS VOMS proxy); emails on failure ---
+#SCRON --export=NIL
+#SCRON --partition=hpg-default
+#SCRON --job-name=scron-proxy-renew
+#SCRON --time=00:10:00
+17 5 * * * /home/p.chang/librarian/scron_env.sh '~/librarian/renew_proxy.sh'
