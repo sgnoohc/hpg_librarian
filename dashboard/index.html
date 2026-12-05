@@ -55,6 +55,33 @@ body {
 .header h1 { font-size: 1.4rem; }
 .header-right { display: flex; gap: 12px; align-items: center; }
 .last-updated { font-size: 0.85rem; color: var(--text-secondary); }
+.stale-banner {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid #fab219;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.stale-banner[hidden] { display: none; }
+.stale-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fab219;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+}
+.tab.stale::after { content: " \26A0"; }
 .dark-toggle {
   background: var(--tab-bg);
   border: 1px solid var(--border);
@@ -66,6 +93,7 @@ body {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 12px 24px;
   background: var(--bg-secondary);
@@ -152,6 +180,10 @@ body {
   color: #fff;
   border-color: var(--accent);
 }
+.mode-toggle:disabled { opacity: 0.35; cursor: default; }
+.snap-res { display: inline-flex; gap: 6px; align-items: center; }
+.snap-res[hidden] { display: none; }
+.res-status { font-size: 0.8rem; color: var(--text-secondary); }
 .separator {
   width: 1px;
   height: 20px;
@@ -222,7 +254,10 @@ tr:nth-child(even) { background: var(--table-stripe); }
   <button class="tab" data-tab="avery-b">avery-b</button>
   <button class="tab" data-tab="p.chang">p.chang</button>
   <button class="tab" data-tab="p.chang-b">p.chang-b</button>
+  <button class="tab" data-tab="cmsdata">cmsdata</button>
+  <button class="tab" data-tab="cmsdata-b">cmsdata-b</button>
 </div>
+<div class="stale-banner" id="stale-banner" role="status" hidden></div>
 
 <div id="qos-section">
   <div class="controls">
@@ -258,11 +293,18 @@ tr:nth-child(even) { background: var(--table-stripe); }
     <div class="separator"></div>
     <label>Mode:</label>
     <button class="mode-toggle active" id="mode-averaged" title="Resources are averaged over fixed 1-hour bins. Covers the full 30-day window.">Averaged</button>
-    <button class="mode-toggle" id="mode-snapshot" title="Exact resource usage sampled at every job start/end event. Higher fidelity but limited to the last 3 days.">Snapshot</button>
+    <button class="mode-toggle" id="mode-snapshot" title="Instantaneous resource usage (running or queued) sampled on a fixed grid: every 10 min over 30 days by default. Finer sampling loads on demand.">Snapshot</button>
+    <span class="snap-res" id="snap-res" hidden>
+      <label>every</label>
+      <button class="mode-toggle res-btn" data-res="600" title="Default: last 30 days, included in the main data, fastest to load and draw.">10 min</button>
+      <button class="mode-toggle res-btn" data-res="300" title="Last 30 days. Downloads a separate file the first time, and redraws take about twice as long.">5 min</button>
+      <button class="mode-toggle res-btn" data-res="60" title="Last 7 days only. Downloads a separate file the first time, and redraws are the slowest.">1 min</button>
+      <span class="res-status" id="snap-res-status" role="status"></span>
+    </span>
     <div class="separator"></div>
     <label>Show:</label>
     <button class="mode-toggle active" id="view-running" title="Resources used by running jobs.">Running</button>
-    <button class="mode-toggle" id="view-pending" title="Resources requested by jobs waiting in the queue, from when they became eligible (dependency / --begin waits excluded) until they start. Snapshot mode samples the queue every 5 minutes.">Pending</button>
+    <button class="mode-toggle" id="view-pending" title="Resources requested by jobs waiting in the queue, from when they became eligible (dependency / --begin waits excluded) until they start. Snapshot mode samples the queue at the chosen resolution.">Pending</button>
     <div class="separator"></div>
     <label>GPUs by:</label>
     <button class="mode-toggle active" id="gpu-by-user" title="Stack the GPU charts by user.">User</button>
@@ -277,7 +319,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
   <div id="gpu-type-section" style="display:none">
     <div class="table-section monthly-head">
       <h2 id="gpu-type-title">GPUs by Type</h2>
-      <p class="monthly-note">One chart per GPU model, stacked by user. Type = allocated GPU, else the requested type, else the partition's GPU. No limit line: the QoS GPU limit covers all types together.</p>
+      <p class="monthly-note">One chart per GPU model, stacked by user (L4 and B200 always shown; Other when used). Type = allocated GPU, else the requested type, else the partition's GPU. No limit line: the QoS GPU limit covers all types together.</p>
     </div>
     <div class="grid">
       <div class="chart-container"><div id="chart-GPU-L4" class="chart-box"></div></div>
@@ -335,8 +377,11 @@ tr:nth-child(even) { background: var(--table-stripe); }
     'avery-b': 'data_avery-b.json',
     'p.chang': 'data_p.chang.json',
     'p.chang-b': 'data_p.chang-b.json',
+    'cmsdata': 'data_cmsdata.json',
+    'cmsdata-b': 'data_cmsdata-b.json',
   };
   const REFRESH_MS = 5 * 60 * 1000;
+  const STALE_MS = 45 * 60 * 1000;  // data refreshes every 10 min
   const OBS_KEYS = ['NCPUS', 'NGPUS', 'MEMORY', 'NJOBS'];
 
   let currentTab = 'avery';
@@ -349,6 +394,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
   let pendingView = localStorage.getItem('pendingView') === 'true';
   let gpuByType = localStorage.getItem('gpuByType') === 'true';
   const GPU_TYPES = ['L4', 'B200', 'Other'];  // stack order, bottom to top
+  const ALWAYS_SHOWN_GPU_TYPES = ['L4', 'B200'];  // panels kept even when empty
   let darkMode = localStorage.getItem('darkMode') === 'true';
   let currentTZ = localStorage.getItem('displayTZ') || 'local';
 
@@ -407,33 +453,103 @@ tr:nth-child(even) { background: var(--table-stripe); }
   const modeAvgBtn = document.getElementById('mode-averaged');
   const modeSnapBtn = document.getElementById('mode-snapshot');
 
-  const SNAPSHOT_MAX_HOURS = 72;
+  // Snapshot resolution. The 10-min series (30 days) is in data_<qos>.json;
+  // finer ones are in separate files (metadata.snapshot_tiers) fetched only when
+  // picked, so the first view stays fast. Not remembered across page loads.
+  const DEFAULT_SNAP_RES = 600;
+  let snapRes = DEFAULT_SNAP_RES;
+  let snapCache = {};            // snapCache[tab][res] = fetched tier data
+  const snapLoading = new Set(); // 'tab|res' fetches in flight
+  const resGroup = document.getElementById('snap-res');
+  const resBtns = document.querySelectorAll('.res-btn');
+  const resStatus = document.getElementById('snap-res-status');
+  const resLabel = res => res >= 60 ? (res / 60) + '-min' : res + '-s';
+
+  function tierFor(data, res) {
+    return ((data && data.metadata && data.metadata.snapshot_tiers) || []).find(t => t.res === res);
+  }
+
+  // Hours the selected snapshot resolution covers (older files: 7 days).
+  function snapMaxHours() {
+    const t = tierFor(cache[currentTab], snapRes);
+    return t ? t.days * 24 : 168;
+  }
+
+  // The object holding the selected resolution's snapshot series: the main
+  // data for the default tier, else the fetched tier file. While that file
+  // loads, the default series is shown and this re-renders once it arrives.
+  function snapshotData(data) {
+    const tier = tierFor(data, snapRes);
+    if (!tier || !tier.file) return data;
+    const hit = snapCache[currentTab] && snapCache[currentTab][snapRes];
+    if (hit) return hit;
+    loadSnapTier(currentTab, tier);
+    return data;
+  }
+
+  async function loadSnapTier(tab, tier) {
+    const key = tab + '|' + tier.res;
+    if (snapLoading.has(key)) return;
+    snapLoading.add(key);
+    resStatus.textContent = 'Loading ' + resLabel(tier.res) + ' data…';
+    try {
+      const d = await fetchJSON(tier.file);
+      (snapCache[tab] = snapCache[tab] || {})[tier.res] = d;
+      resStatus.textContent = '';
+      if (tab === currentTab && snapshotMode && snapRes === tier.res) await renderWithStatus('Drawing…');
+    } catch (e) {
+      console.error(e);
+      resStatus.textContent = 'Could not load ' + resLabel(tier.res) + ' data; showing 10-min.';
+    } finally {
+      snapLoading.delete(key);
+    }
+  }
+
+  // Redraws can take a second or more with fine data: say so, and let the
+  // browser paint the message before the (synchronous) redraw starts.
+  async function renderWithStatus(msg) {
+    resStatus.textContent = msg;
+    await new Promise(r => setTimeout(r, 30));
+    renderQoS();
+    if (resStatus.textContent === msg) resStatus.textContent = '';
+  }
+
+  // Keep the time range inside what the selected snapshot resolution covers.
+  function clampToSnapshotWindow() {
+    const maxH = snapMaxHours();
+    if (currentHours <= maxH && !((customStart || customEnd) && maxH < 720)) return;
+    currentHours = Math.min(currentHours, maxH);
+    customStart = null;
+    customEnd = null;
+    document.getElementById('date-start').value = '';
+    document.getElementById('date-end').value = '';
+    rangeBtns.forEach(x => x.classList.toggle('active', parseInt(x.dataset.hours) === currentHours));
+  }
 
   function updateModeButtons() {
-    if (snapshotMode) {
-      modeSnapBtn.classList.add('active');
-      modeAvgBtn.classList.remove('active');
-    } else {
-      modeAvgBtn.classList.add('active');
-      modeSnapBtn.classList.remove('active');
-    }
-    // Disable range buttons beyond 3d in snapshot mode
-    rangeBtns.forEach(b => {
-      const h = parseInt(b.dataset.hours);
-      if (h > SNAPSHOT_MAX_HOURS) {
-        b.disabled = snapshotMode;
-        b.style.opacity = snapshotMode ? '0.35' : '';
-        b.style.pointerEvents = snapshotMode ? 'none' : '';
-        if (snapshotMode && b.classList.contains('active')) {
-          b.classList.remove('active');
-        }
-      }
+    modeSnapBtn.classList.toggle('active', snapshotMode);
+    modeAvgBtn.classList.toggle('active', !snapshotMode);
+    resGroup.hidden = !snapshotMode;
+    resBtns.forEach(b => {
+      const res = parseInt(b.dataset.res);
+      b.classList.toggle('active', res === snapRes);
+      b.disabled = !tierFor(cache[currentTab], res);
     });
-    // Disable custom date inputs in snapshot mode
-    document.getElementById('date-start').disabled = snapshotMode;
-    document.getElementById('date-end').disabled = snapshotMode;
-    document.getElementById('date-apply').disabled = snapshotMode;
-    document.getElementById('date-apply').style.opacity = snapshotMode ? '0.35' : '';
+    // Disable range buttons beyond the window the snapshot resolution covers
+    const maxH = snapshotMode ? snapMaxHours() : Infinity;
+    rangeBtns.forEach(b => {
+      const off = parseInt(b.dataset.hours) > maxH;
+      b.disabled = off;
+      b.style.opacity = off ? '0.35' : '';
+      b.style.pointerEvents = off ? 'none' : '';
+      if (off) b.classList.remove('active');
+    });
+    // Custom dates need the full 30 days
+    const noCustom = snapshotMode && maxH < 720;
+    document.getElementById('date-start').disabled = noCustom;
+    document.getElementById('date-end').disabled = noCustom;
+    document.getElementById('date-apply').disabled = noCustom;
+    document.getElementById('date-apply').style.opacity = noCustom ? '0.35' : '';
   }
   updateModeButtons();
 
@@ -447,20 +563,17 @@ tr:nth-child(even) { background: var(--table-stripe); }
   modeSnapBtn.addEventListener('click', () => {
     snapshotMode = true;
     localStorage.setItem('snapshotMode', 'true');
-    // Clamp time range to 3d max
-    if (currentHours > SNAPSHOT_MAX_HOURS || customStart || customEnd) {
-      currentHours = SNAPSHOT_MAX_HOURS;
-      customStart = null;
-      customEnd = null;
-      document.getElementById('date-start').value = '';
-      document.getElementById('date-end').value = '';
-      rangeBtns.forEach(x => x.classList.remove('active'));
-      const btn3d = document.querySelector('.range-btn[data-hours="72"]');
-      if (btn3d) btn3d.classList.add('active');
-    }
+    clampToSnapshotWindow();
     updateModeButtons();
-    renderQoS();
+    renderWithStatus('Drawing…');
   });
+
+  resBtns.forEach(b => b.addEventListener('click', () => {
+    snapRes = parseInt(b.dataset.res);
+    clampToSnapshotWindow();
+    updateModeButtons();
+    renderWithStatus('Drawing…');
+  }));
 
   // Running / Pending view toggle
   const viewRunBtn = document.getElementById('view-running');
@@ -567,6 +680,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
       bg: getComputedStyle(document.documentElement).getPropertyValue('--plot-bg').trim(),
       grid: getComputedStyle(document.documentElement).getPropertyValue('--plot-grid').trim(),
       text: getComputedStyle(document.documentElement).getPropertyValue('--plot-text').trim(),
+      muted: getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim(),
     };
   }
 
@@ -596,6 +710,16 @@ tr:nth-child(even) { background: var(--table-stripe); }
         fetchJSON(DATA_FILES[k]).catch(e => { console.error(e); return null; })
       ));
       keys.forEach((k, i) => { if (results[i]) cache[k] = results[i]; });
+      // Finer snapshot files are refreshed too: the one on screen now (keeping
+      // the old copy if the fetch fails, so the chart doesn't fall back to
+      // 10-min), the rest dropped and refetched when next shown.
+      const oldSnap = snapCache;
+      snapCache = {};
+      const tier = snapshotMode && tierFor(cache[currentTab], snapRes);
+      if (tier && tier.file && oldSnap[currentTab] && oldSnap[currentTab][snapRes]) {
+        const d = await fetchJSON(tier.file).catch(e => { console.error(e); return oldSnap[currentTab][snapRes]; });
+        snapCache[currentTab] = { [snapRes]: d };
+      }
       const [summary, byUser] = await Promise.all([
         fetchCSV('gpu_usage/gpu_monthly.csv'),
         fetchCSV('gpu_usage/gpu_monthly_by_user.csv'),
@@ -634,6 +758,35 @@ tr:nth-child(even) { background: var(--table-stripe); }
     return { startIdx, endIdx };
   }
 
+  function dataAgeMs(data) {
+    const t = data && data.metadata && Date.parse(data.metadata.last_updated);
+    return t ? Date.now() - t : 0;
+  }
+
+  function fmtAge(ms) {
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60;
+    return h >= 24 ? Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? h + ' h ' + m + ' min' : m + ' min';
+  }
+
+  // Warn when a QoS's data stopped updating (the collector failed for it), so
+  // stale charts never pass for current ones. Tabs with stale data get a mark.
+  function updateStale() {
+    tabs.forEach(t => {
+      const stale = dataAgeMs(cache[t.dataset.tab]) > STALE_MS;
+      t.classList.toggle('stale', stale);
+      t.title = stale ? 'Data for this QoS is stale' : '';
+    });
+    const banner = document.getElementById('stale-banner');
+    const data = cache[currentTab];
+    const age = dataAgeMs(data);
+    banner.hidden = !(age > STALE_MS);
+    if (banner.hidden) return;
+    const when = new Date(Date.parse(data.metadata.last_updated)).toLocaleString();
+    banner.innerHTML = '<span class="stale-icon" aria-hidden="true">!</span><span><strong>Stale data:</strong> ' +
+      currentTab + ' was last updated ' + when + ' (' + fmtAge(age) + ' ago). ' +
+      'Collection is failing for this QoS, so the charts stop at that time.</span>';
+  }
+
   function renderQoS() {
     const data = cache[currentTab];
     if (!data) return;
@@ -641,12 +794,16 @@ tr:nth-child(even) { background: var(--table-stripe); }
     if (data.metadata && data.metadata.last_updated) {
       lastUpdatedEl.textContent = 'Updated: ' + data.metadata.last_updated;
     }
+    updateStale();
 
     const colors = getPlotColors();
     // Pending view falls back to running if this JSON predates pending data.
     const pend = pendingView && !!data.observables_pending;
-    const snapTimes = pend ? data.time_idxs_snapshot_pending : data.time_idxs_snapshot;
-    const snapObs = pend ? data.observables_snapshot_pending : data.observables_snapshot;
+    updateModeButtons();
+    const snap = snapshotMode ? snapshotData(data) : data;
+    // Running and pending share one grid (older files had separate pending times).
+    const snapTimes = (pend && snap.time_idxs_snapshot_pending) || snap.time_idxs_snapshot;
+    const snapObs = pend ? snap.observables_snapshot_pending : snap.observables_snapshot;
     const useSnapshot = !!(snapshotMode && snapTimes && snapObs);
     const times = useSnapshot ? snapTimes : data.time_idxs;
     const obsSource = useSnapshot ? snapObs : (pend ? data.observables_pending : data.observables);
@@ -656,7 +813,8 @@ tr:nth-child(even) { background: var(--table-stripe); }
     // Filtering uses absolute times; display uses timezone-converted wall-clock.
     const filteredTimes = toZonedTimes(times.slice(startIdx, endIdx));
 
-    const modeLabel = useSnapshot ? 'snapshot' : 'averaged';
+    const shownRes = snap.metadata && snap.metadata.snapshot_resolution_seconds;
+    const modeLabel = useSnapshot ? 'snapshot' + (shownRes ? ', every ' + (shownRes / 60) + ' min' : '') : 'averaged';
     OBS_KEYS.forEach(obsKey => {
       const obsData = obsSource[obsKey];
       if (!obsData) return;
@@ -684,25 +842,36 @@ tr:nth-child(even) { background: var(--table-stripe); }
       const threshold = pend ? 0 : data.thresholds[obsKey];  // limit applies to running jobs
       const niceName = data.nice_names[obsKey] || obsKey;
       const title = (pend ? 'Pending ' : '') + niceName + (byType ? ' by type' : '') + ' (' + currentTab + ', ' + modeLabel + ')';
-      Plotly.react('chart-' + obsKey, traces, chartLayout(colors, title, niceName, filteredTimes, threshold),
-                   { responsive: true, displayModeBar: true });
+      const layout = chartLayout(colors, title, niceName, filteredTimes, threshold);
+      if (!traces.some(t => t.y.some(v => v > 0))) {
+        withEmptyState(layout, pend ? 'Nothing pending in this period' : 'No usage in this period', filteredTimes, colors);
+      }
+      Plotly.react('chart-' + obsKey, traces, layout, { responsive: true, displayModeBar: true });
     });
 
-    // One chart per GPU model, stacked by user. A type with no use anywhere in
-    // this view's data is hidden (not just out of range), so the layout does
-    // not jump when the time range changes.
+    // One chart per GPU model, stacked by user. On tabs whose QoS has GPUs, the
+    // L4 and B200 panels are always there (empty ones say so); "Other" and any
+    // type used on a no-GPU QoS appear only when used somewhere in this view's data.
+    const gpuQoS = !!data.gpu_types && data.thresholds && data.thresholds.NGPUS > 0;
     let anyGpuType = false;
     GPU_TYPES.forEach(type => {
       const box = document.getElementById('chart-GPU-' + type);
       const perUser = data.gpu_types ? obsSource[data.gpu_types[type]] : null;
       const used = !!perUser && Object.values(perUser).some(arr => arr.some(v => v > 0));
-      box.parentElement.style.display = used ? '' : 'none';
-      if (!used) return;
+      const show = used || (gpuQoS && ALWAYS_SHOWN_GPU_TYPES.includes(type));
+      box.parentElement.style.display = show ? '' : 'none';
+      if (!show) return;
       anyGpuType = true;
       const yTitle = '# of ' + type + ' GPUs';
       const title = (pend ? 'Pending ' : '') + yTitle + ' (' + currentTab + ', ' + modeLabel + ')';
-      Plotly.react(box, userTraces(data, perUser, startIdx, endIdx, filteredTimes, useSnapshot),
-                   chartLayout(colors, title, yTitle, filteredTimes, 0), { responsive: true, displayModeBar: true });
+      const inRange = used && sumUsers(perUser, startIdx, endIdx).some(v => v > 0);
+      const layout = chartLayout(colors, title, yTitle, filteredTimes, 0);
+      if (!inRange) {
+        withEmptyState(layout, (pend ? 'No pending ' + type + ' requests' : 'No ' + type + ' GPU use') + ' in this period',
+                       filteredTimes, colors);
+      }
+      Plotly.react(box, inRange ? userTraces(data, perUser, startIdx, endIdx, filteredTimes, useSnapshot) : [],
+                   layout, { responsive: true, displayModeBar: true });
     });
     document.getElementById('gpu-type-section').style.display = anyGpuType ? '' : 'none';
     document.getElementById('gpu-type-title').textContent = (pend ? 'Pending ' : '') + 'GPUs by Type (' + currentTab + ')';
@@ -772,6 +941,20 @@ tr:nth-child(even) { background: var(--table-stripe); }
         font: { color: 'red', size: 10 }, xanchor: 'right', yanchor: 'bottom',
       }] : [],
     };
+  }
+
+  // A chart with nothing to draw keeps its panel (axes over the selected time
+  // range) and says so, instead of vanishing or showing Plotly's default -1..6 axes.
+  function withEmptyState(layout, text, x, colors) {
+    layout.xaxis.type = 'date';
+    if (x.length) layout.xaxis.range = [x[0], x[x.length - 1]];
+    layout.yaxis.range = [0, 1];
+    layout.yaxis.showticklabels = false;
+    layout.showlegend = false;
+    layout.shapes = [];
+    layout.annotations = [{ xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, text, showarrow: false,
+                            font: { size: 13, color: colors.muted } }];
+    return layout;
   }
 
   function renderPendingTable(data) {

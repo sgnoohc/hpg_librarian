@@ -1,15 +1,18 @@
 #!/bin/bash
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+LOG=$HOME/scron/logs/testlogs.txt
+QOS_LIST="avery avery-b p.chang p.chang-b cmsdata cmsdata-b"
 
 source /etc/profile.d/modules.sh
 
 cd ${DIR}
 module load python3
-./parse.py
-./parse.py 2
-./parse.py p.chang
-./parse.py p.chang-b
+# A failing QoS keeps its previous data_<qos>.json and is logged here;
+# watchdog.sh emails if any QoS stays stale.
+for q in $QOS_LIST; do
+    ./parse.py "$q" || { rc=$?; echo "$(date '+%Y-%m-%d %H:%M:%S') parse.py $q FAILED (exit $rc)" >> $LOG; }
+done
 # Permanent monthly GPU log (Slurm purges jobs after ~6 months); refresh every 6h.
 if [ -z "$(find gpu_usage/gpu_monthly.csv -mmin -360 2>/dev/null)" ]; then
     ./gpu_monthly.py >> $HOME/scron/logs/gpu_monthly.log 2>&1
@@ -19,12 +22,16 @@ module reset
 scp *_avery.{pdf,png} uaf-10:~/public_html/hpg/usage/
 scp *_avery-b.{pdf,png} uaf-10:~/public_html/hpg/usage_burst/
 
-scp data_avery.json data_avery-b.json data_p.chang.json data_p.chang-b.json uaf-10:~/public_html/hpg/usage/
+scp $(for q in $QOS_LIST; do echo data_$q.json; done) uaf-10:~/public_html/hpg/usage/
+scp -r snap uaf-10:~/public_html/hpg/usage/
 scp dashboard/index.html uaf-10:~/public_html/hpg/usage/
 scp -r gpu_usage uaf-10:~/public_html/hpg/usage/
 
 # Deploy to GitHub Pages
 module load git
-./deploy_pages.sh >> $HOME/scron/logs/testlogs.txt 2>&1 || true
+./deploy_pages.sh >> $LOG 2>&1 || true
 
-echo "scrontab ran at timestamp: `date`" >> $HOME/scron/logs/testlogs.txt
+echo "scrontab ran at timestamp: `date`" >> $LOG
+
+# Cross-check: the watchdog cron job can't recover itself if it gets held.
+"$DIR/watchdog.sh"

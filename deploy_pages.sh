@@ -1,56 +1,34 @@
 #!/bin/bash
-# deploy_pages.sh - Deploy dashboard and data to GitHub Pages (gh-pages branch)
-# Uses a git worktree to update gh-pages without touching the main working tree.
+# deploy_pages.sh - Publish the dashboard and data to GitHub Pages (gh-pages branch).
+#
+# gh-pages is rebuilt as ONE fresh commit on every deploy and force-pushed, so
+# it never accumulates history. Committing the data on top of the branch every
+# 10 minutes (~140 deploys/day, 0.5-1.4 MB each) had grown the repo to 2.4 GB
+# by 2026-12. Nothing needs the old copies: the permanent record is
+# gpu_usage/*.csv in this directory. Pushing to gh-pages triggers
+# .github/workflows/deploy-pages.yml, which publishes the site.
 
 set -e
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$DIR"
+REMOTE=$(git -C "$DIR" remote get-url origin)
+SITE=$(mktemp -d /tmp/librarian-gh-pages-XXXXXX)
+trap 'rm -rf "$SITE"' EXIT
 
-WORKTREE_DIR="/tmp/librarian-gh-pages-$$"
+# Site content: page, per-QoS data, finer Snapshot files (fetched on demand),
+# monthly GPU CSVs, and the Pages workflow (workflows fire from the branch
+# that receives the push).
+cp "$DIR/dashboard/index.html" "$SITE/"
+cp "$DIR"/data_*.json "$SITE/"
+mkdir -p "$SITE/snap" "$SITE/gpu_usage" "$SITE/.github/workflows"
+cp "$DIR"/snap/*.json "$SITE/snap/" 2>/dev/null || true
+cp "$DIR"/gpu_usage/*.csv "$SITE/gpu_usage/" 2>/dev/null || true
+cp "$DIR/.github/workflows/deploy-pages.yml" "$SITE/.github/workflows/"
 
-# Clean up on exit
-cleanup() { git worktree remove --force "$WORKTREE_DIR" 2>/dev/null || rm -rf "$WORKTREE_DIR"; }
-trap cleanup EXIT
-
-# Prune stale worktrees from prior crashed runs
-git worktree prune
-
-# Fetch latest gh-pages
-git fetch origin gh-pages 2>/dev/null || true
-
-# Create worktree for gh-pages branch
-git worktree add "$WORKTREE_DIR" gh-pages 2>/dev/null || {
-    git worktree add --orphan -b gh-pages "$WORKTREE_DIR" 2>/dev/null || {
-        # Fallback: create orphan branch manually
-        git worktree add --detach "$WORKTREE_DIR"
-        cd "$WORKTREE_DIR"
-        git checkout --orphan gh-pages
-        git rm -rf . 2>/dev/null || true
-        cd "$DIR"
-    }
-}
-
-# Copy dashboard and data files
-cp "$DIR/dashboard/index.html" "$WORKTREE_DIR/"
-cp "$DIR/data_avery.json" "$WORKTREE_DIR/" 2>/dev/null || true
-cp "$DIR/data_avery-b.json" "$WORKTREE_DIR/" 2>/dev/null || true
-cp "$DIR/data_p.chang.json" "$WORKTREE_DIR/" 2>/dev/null || true
-cp "$DIR/data_p.chang-b.json" "$WORKTREE_DIR/" 2>/dev/null || true
-mkdir -p "$WORKTREE_DIR/gpu_usage"
-cp "$DIR"/gpu_usage/*.csv "$WORKTREE_DIR/gpu_usage/" 2>/dev/null || true
-
-# Ship the Pages deploy workflow onto the gh-pages branch so pushing here
-# triggers it (workflows fire from the branch that receives the push).
-mkdir -p "$WORKTREE_DIR/.github/workflows"
-cp "$DIR/.github/workflows/deploy-pages.yml" "$WORKTREE_DIR/.github/workflows/"
-
-# Commit and push
-cd "$WORKTREE_DIR"
+cd "$SITE"
+git init -q -b gh-pages
 git add -A
-if ! git diff --cached --quiet; then
-    git commit -m "Update dashboard data $(date '+%Y-%m-%d %H:%M')"
-    git push origin gh-pages
-else
-    echo "No changes to deploy"
-fi
+git -c user.name="$(git -C "$DIR" config user.name)" -c user.email="$(git -C "$DIR" config user.email)" \
+    commit -q -m "Update dashboard data $(date '+%Y-%m-%d %H:%M')"
+git push -q --force "$REMOTE" gh-pages:gh-pages
+echo "deployed gh-pages $(git rev-parse --short HEAD) ($(du -sh --exclude=.git . | cut -f1)) at $(date '+%H:%M:%S')"

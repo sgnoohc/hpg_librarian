@@ -58,6 +58,8 @@ qos_thresholds = {
         "avery-b"   : {"NCPUS": 3870, "NGPUS": 0,  "ReqMem": 30234, "NNodes": 0},
         "p.chang"   : {"NCPUS": 16,   "NGPUS": 9,  "ReqMem": 125,   "NNodes": 0},
         "p.chang-b" : {"NCPUS": 144,  "NGPUS": 0,  "ReqMem": 1125,  "NNodes": 0},
+        "cmsdata"   : {"NCPUS": 6774, "NGPUS": 0,  "ReqMem": 52922, "NNodes": 0},
+        "cmsdata-b" : {"NCPUS": 15000,"NGPUS": 0,  "ReqMem": 117188,"NNodes": 0},
         }
 # Unknown QoS: no threshold lines (all zeros).
 thresholds = qos_thresholds.get(qos, {"NCPUS": 0, "NGPUS": 0, "ReqMem": 0, "NNodes": 0})
@@ -105,7 +107,20 @@ for i, c in enumerate(column_headers):
 
 # Process the Slurm command and obtain the data
 columns = ",".join(column_headers)
-os.system(f"/opt/slurm/bin/sacct -a -S {from_date} -q {qos} --format=\"{columns}\" -P --noconvert > {qos}.txt")
+# -X: job allocations only. Job steps (batch/extern/srun) have no User and were
+# dropped below anyway, but at ~250k jobs/month they tripled sacct's output and
+# its memory (4.3 GB for avery). sacct was OOM-killed in the cron job, left an
+# empty file, and avery's data silently froze (2026-12-02).
+# Fail loudly instead: a nonzero exit leaves the previous data_<qos>.json in
+# place, run.sh logs the failure, and watchdog.sh alerts when the data goes stale.
+with open(f"{qos}.txt.tmp", "w") as out:
+    r = subprocess.run(["/opt/slurm/bin/sacct", "-a", "-X", "-S", from_date, "-q", qos,
+                        f"--format={columns}", "-P", "--noconvert"],
+                       stdout=out, stderr=subprocess.PIPE, text=True)
+if r.returncode != 0 or os.path.getsize(f"{qos}.txt.tmp") == 0:
+    sys.exit(f"parse.py {qos}: sacct failed (exit {r.returncode}; negative = killed by signal, "
+             f"-9 is usually out of memory): {r.stderr.strip()[-300:]}")
+os.replace(f"{qos}.txt.tmp", f"{qos}.txt")
 
 df = pd.read_csv(f"{qos}.txt", sep="|")
 df = df[~df.User.isna()] # Get rid of rows with user name NaN
@@ -242,11 +257,7 @@ def per_user_series(frame, a_col, b_col, user_list, t, averaged):
 
 pending_users = pdf["User"].value_counts().index.tolist()
 bin_edges = [from_time + time_res * k for k in range(nbins + 1)]
-pend_snapshot_res = 300  # 5 min samples for the pending snapshot view
-pend_snapshot_from = (to_time - 3600 * 24 * 3) // pend_snapshot_res * pend_snapshot_res
-pend_snapshot_times = list(range(pend_snapshot_from, now_ts + 1, pend_snapshot_res))
 d_pending = per_user_series(pdf, "a", "b", pending_users, bin_edges, True)
-d_pending_snapshot = per_user_series(pdf, "a", "b", pending_users, pend_snapshot_times, False)
 
 # Live view of the queue right now, with Slurm's pending reasons.
 def mem_gb(s):
@@ -306,16 +317,30 @@ users = df["User"].value_counts().index.tolist()
 # part of [Start, End) that overlaps the bin.
 d = per_user_series(df, "Start", "End", users, bin_edges, True)
 
-# ---- Event-driven snapshot computation ----
-# Collect all unique event timestamps (job starts + ends) within the time window
-events = set()
-events.update(df["Start"].tolist())
-events.update(df["End"].tolist())
-snapshot_from_time = to_time - 3600 * 24 * 3  # last 3 days only
-snapshot_time_idxs = sorted([t for t in events if snapshot_from_time <= t <= to_time])
+# ---- Snapshot: instantaneous usage (running and pending) on a fixed time grid ----
+# Tiers of (resolution in s, window in days). The first is embedded in
+# data_<qos>.json so the default Snapshot view loads and draws fast; the finer
+# ones go to snap/<qos>_<res>.json, which the dashboard fetches only when that
+# resolution is picked. The browser's redraw cost grows with the number of
+# points: 30 d at 1 min would be a 12 MB file and a ~7 s redraw for avery, hence
+# 7 d for the 1-min tier. (Snapshots used to be sampled at every job start/end:
+# 50k points over 3 days at ~250k jobs/month, an 11 MB data_avery.json.)
+# The window lengths are mirrored by the 'days' each tier reports in metadata.
+SNAPSHOT_TIERS = [(600, 30), (300, 30), (60, 7)]
 
-# At each event timestamp, what's running per user (Start <= t < End)
-d_snapshot = per_user_series(df, "Start", "End", users, snapshot_time_idxs, False)
+def sample_times(res, days):
+    ts = list(range((now_ts - 86400 * days) // res * res, now_ts + 1, res))
+    if ts[-1] != now_ts:
+        ts.append(now_ts)  # end exactly at "now" so the last sample is current
+    return ts
+
+snapshots = {}
+for res, days in SNAPSHOT_TIERS:
+    ts = sample_times(res, days)
+    # At each sample time, what's running (Start <= t < End) / queued per user
+    snapshots[res] = {"times": ts,
+                      "run": per_user_series(df, "Start", "End", users, ts, False),
+                      "pend": per_user_series(pdf, "a", "b", pending_users, ts, False)}
 
 dfs = []
 for observable in observables:
@@ -451,37 +476,59 @@ for u in newcomers:
         weakest = min(user_colors, key=lambda x: (score.get(x, 0), x))
         user_colors[u] = user_colors.pop(weakest)
 all_colors[qos] = user_colors
-with open("user_colors.json", "w") as f:
+with open("user_colors.json.tmp", "w") as f:
     json.dump(all_colors, f, indent=1, sort_keys=True)
+os.replace("user_colors.json.tmp", "user_colors.json")
 
 fmt_ts = lambda t: datetime.datetime.fromtimestamp(t, tz=eastern_timezone).strftime('%Y-%m-%dT%H:%M:%S%z')
 json_observables = json_series(d, users)
-json_snapshot_time_idxs = [fmt_ts(t) for t in snapshot_time_idxs]
-json_observables_snapshot = json_series(d_snapshot, users)
 json_observables_pending = json_series(d_pending, pending_users)
-json_observables_snapshot_pending = json_series(d_pending_snapshot, pending_users)
+last_updated = datetime.datetime.now(eastern_timezone).strftime('%Y-%m-%dT%H:%M:%S%z')
+
+def snapshot_json(res):
+    # Running and pending share one time grid (time_idxs_snapshot).
+    s = snapshots[res]
+    return {
+        "time_idxs_snapshot": [fmt_ts(t) for t in s["times"]],
+        "observables_snapshot": json_series(s["run"], users),
+        "observables_snapshot_pending": json_series(s["pend"], pending_users),
+    }
+
+def write_json(path, obj):
+    # Write-then-rename so a crash mid-write never leaves a truncated file to deploy.
+    with open(path + ".tmp", "w") as f:
+        json.dump(obj, f, separators=(",", ":"))
+    os.replace(path + ".tmp", path)
+
+os.makedirs("snap", exist_ok=True)
+snapshot_tiers = []
+for i, (res, days) in enumerate(SNAPSHOT_TIERS):
+    path = None if i == 0 else f"snap/{qos}_{res}.json"
+    snapshot_tiers.append({"res": res, "days": days, "file": path})
+    if path:
+        write_json(path, {"metadata": {"qos": qos, "last_updated": last_updated,
+                                       "snapshot_resolution_seconds": res, "snapshot_days": days},
+                          **snapshot_json(res)})
 
 json_data = {
     "metadata": {
         "qos": qos,
-        "last_updated": datetime.datetime.now(eastern_timezone).strftime('%Y-%m-%dT%H:%M:%S%z'),
+        "last_updated": last_updated,
         "time_resolution_seconds": time_res,
-        "pending_snapshot_resolution_seconds": pend_snapshot_res,
+        "snapshot_resolution_seconds": SNAPSHOT_TIERS[0][0],
+        "snapshot_days": SNAPSHOT_TIERS[0][1],
+        "snapshot_tiers": snapshot_tiers,
     },
     "observables_pending": json_observables_pending,
-    "time_idxs_snapshot_pending": [fmt_ts(t) for t in pend_snapshot_times],
-    "observables_snapshot_pending": json_observables_snapshot_pending,
     "pending_now": pending_now,
     "time_idxs": json_time_idxs,
-    "time_idxs_snapshot": json_snapshot_time_idxs,
     "users": users,
     "observables": json_observables,
-    "observables_snapshot": json_observables_snapshot,
+    **snapshot_json(SNAPSHOT_TIERS[0][0]),
     "thresholds": {shortnames[k]: v for k, v in thresholds.items()},
     "nice_names": {shortnames[k]: v for k, v in nicenames.items()},
     "gpu_types": gpu_type_observables,
     "user_colors": user_colors,
 }
 
-with open(f"data_{qos}.json", "w") as f:
-    json.dump(json_data, f, separators=(",", ":"))
+write_json(f"data_{qos}.json", json_data)

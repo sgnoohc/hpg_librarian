@@ -22,6 +22,9 @@
 #SCRON --export=NIL
 #SCRON --partition=hpg-default
 #SCRON --job-name=scron-librarian
+#SCRON --time=00:20:00
+# sacct alone needs ~2.8 GB for avery (~400k jobs/month); the 4 GB default OOM'd (2026-12-02).
+#SCRON --mem=8G
 */10 * * * * /home/p.chang/librarian/scron_env.sh '~/librarian/run.sh'
 
 # --- lori daily report at 06:00 ---

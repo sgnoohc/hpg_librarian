@@ -11,7 +11,7 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
 - Bins usage into 1-hour intervals over a 30-day rolling window
 - Generates static PNG/PDF plots and JSON data files
 - Deploys an interactive Plotly.js dashboard to GitHub Pages and/or a web server
-- Includes a watchdog that auto-recovers stuck scrontab jobs
+- Includes a watchdog that auto-recovers stuck scrontab jobs and emails when any QoS's data stops updating
 
 ## Dashboard Features
 
@@ -19,12 +19,19 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
 - Hover for per-user values at any timestamp
 - Click legend entries to toggle users on/off
 - Zoom/pan with built-in Plotly toolbar
-- Tabs to switch between QoS groups (e.g. avery, avery-b)
+- Tabs to switch between QoS groups: avery, avery-b, p.chang, p.chang-b, cmsdata, cmsdata-b
 - Time range presets (6h, 12h, 24h, 3d, 7d, 14d, 30d) and custom date picker
+- Averaged (hourly bins, 30 days) or Snapshot (instantaneous) mode. Snapshot is sampled
+  every 10 min over 30 days by default (part of `data_<qos>.json`, so the first view is
+  fast); "every 5 min" (30 days) and "every 1 min" (7 days) are in `snap/<qos>_<res>.json`
+  and only downloaded when picked. Finer sampling = slower redraws (avery: 10 min ≈ 0.6 s,
+  5 min ≈ 1.4 s, 1 min ≈ 1.2 s for 7 days; 1 min over 30 days would be ~7 s, hence 7 days).
+  Tiers are `SNAPSHOT_TIERS` in `parse.py`; the resolution choice isn't remembered across
+  page loads
 - Current usage table (last time bin) and total usage table (CPU-hours, GPU-hours, etc.)
 - Running / Pending toggle: pending charts show resources requested by queued jobs
   (from `Eligible` to `Start`, so dependency and `--begin` waits are excluded; job arrays
-  are counted per task), hourly-averaged over 30 days or sampled every 5 min over 3 days
+  are counted per task), hourly-averaged over 30 days or sampled like the Snapshot view
 - "Pending Jobs Now" table (live `squeue`) with each user's pending reasons
   (`QOSGrp*` = blocked by the QoS group limit; `Priority`/`Resources` = waiting on the cluster)
 - GPUs by User / Type toggle: GPU chart and monthly GPU-hours stacked by GPU model
@@ -40,6 +47,8 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   "Other" grey. Slots persist in `user_colors.json` and only change hands when a new user
   enters the top 8 with no slot free; a user keeps the same slot across QoS tabs when it's
   free. Delete `user_colors.json` to reassign from scratch
+- Stale-data warning: a tab whose data is over 45 min old gets a ⚠ mark and a banner with the
+  last update time, so a failing collector never passes for current data
 - Dark mode (persisted in browser)
 - Auto-refreshes data every 5 minutes
 
@@ -73,16 +82,23 @@ if len(sys.argv) > 1:
     qos = "avery-b"  # line 17: secondary QoS name (burst)
 ```
 
-Update the thresholds to match your group's allocation limits:
+Any other QoS is passed by name (`./parse.py cmsdata`). Add its limits to
+`qos_thresholds` (ReqMem in GB; read them with
+`sacctmgr -nP show qos <name> format=name,grptres`):
 
 ```python
-thresholds = {
-    "NCPUS" : 430 if qos == "avery" else 3870,
-    "NGPUS" : 34 if qos == "avery" else 0,
-    "ReqMem" : 3359 if qos == "avery" else 30234,
-    "NNodes": 0,
-}
+qos_thresholds = {
+        "avery"     : {"NCPUS": 430,  "NGPUS": 34, "ReqMem": 3359,  "NNodes": 0},
+        "cmsdata"   : {"NCPUS": 6774, "NGPUS": 0,  "ReqMem": 52922, "NNodes": 0},
+        ...
+        }
 ```
+
+To add a QoS to the dashboard, also add a `./parse.py <qos>` line to `run.sh`,
+its `data_<qos>.json` to the `scp` line in `run.sh` and the `cp` lines in
+`deploy_pages.sh`, and a tab button plus a `DATA_FILES` entry in
+`dashboard/index.html` (step 4). Each large QoS adds about 50 s to the run.
+`scrontab.txt` gives the run a 20-minute limit.
 
 ### 3. Configure deployment targets
 
@@ -177,7 +193,11 @@ Add the following:
 (or keep a canonical copy in `scrontab.txt` and install it with `./install_scrontab.sh`).
 
 This runs:
-- **watchdog.sh** every 5 minutes: detects and recovers stuck scrontab jobs
+- **watchdog.sh** every 5 minutes (and at the end of every `run.sh`): recovers stuck
+  scrontab jobs, and emails when any `data_<qos>.json` is over 45 min old (once when it
+  goes stale, with the cron job's recent states and error output, and once when it
+  recovers). Put the recipient address on the first line of `~/scron/alert_email`
+  (kept out of the repo); mail goes through `smtp.ufl.edu` (`ALERT_SMTP` to change)
 - **run.sh** every 10 minutes: regenerates data and deploys
 
 **Do not use `--export=NONE`.** It makes Slurm load your login environment
@@ -208,7 +228,7 @@ tail ~/scron/logs/watchdog.log
 | `run.sh` | Main pipeline: runs parse, SCPs files, deploys to GitHub Pages |
 | `deploy_pages.sh` | Pushes dashboard + JSON to gh-pages branch |
 | `gpu_monthly.py` | Permanent monthly GPU log (total + per user) in `gpu_usage/`, refreshed every 6h by `run.sh` |
-| `watchdog.sh` | Recovers held scrontab jobs (scancel + `install_scrontab.sh --enable`); never touches non-cron jobs |
+| `watchdog.sh` | Recovers held scrontab jobs (scancel + `install_scrontab.sh --enable`; never touches non-cron jobs) and emails on stale data |
 | `scron_env.sh` | Wraps scrontab commands: builds the login env inside the job (used with `--export=NIL`) |
 | `scrontab.txt` / `install_scrontab.sh` | Canonical scrontab and its installer |
 | `dashboard/index.html` | Self-contained interactive Plotly.js dashboard |
@@ -246,6 +266,14 @@ Smaller `time_res` = more detail but spikier charts and larger JSON.
 Larger `time_window` = more history but slower `sacct` queries.
 
 ## Troubleshooting
+
+**One QoS's data stops updating (stale-data email / ⚠ tab):**
+Check `grep FAILED ~/scron/logs/testlogs.txt` and the tail of `~/slurm-<jobid>.out`.
+On 2026-12-02 avery froze because ~250k jobs/month pushed `sacct`'s memory past the
+cron job's 4 GB, so it was OOM-killed every run. Fixed by querying allocations only
+(`sacct -X`, 2.8 GB) and `#SCRON --mem=8G`. If it recurs, check the job's peak memory
+with `sacct -j <jobid> --duplicates -o JobID,State,MaxRSS` and raise `--mem` in
+`scrontab.txt`, then reinstall.
 
 **Jobs stuck with "user env retrieval failed requeued held":**
 This is a transient Slurm issue where compute nodes fail to source your shell environment (usually NFS hiccups). The watchdog handles this automatically by cancelling stuck jobs so scrontab can reschedule them.
