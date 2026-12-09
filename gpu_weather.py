@@ -336,12 +336,27 @@ iso = lambda t: ts(t) + OFFSET
 r2 = lambda v: None if v is None or pd.isna(v) else round(float(v), 2)
 
 
-def rolling_quantile(d, q):
-    """q-quantile of wait_h for jobs started in the SMOOTH_H hours up to the end of each hour."""
+WAIT_QS = {"p50": 0.5, "p75": 0.75, "p90": 0.9}
+r4 = lambda v: None if v is None or pd.isna(v) else round(float(v), 4)   # waits: ~1 s resolution
+
+
+def rolling_waits(d):
+    """Median, 75th and 90th percentile and mean of wait_h for the jobs started in the
+    SMOOTH_H hours up to the end of each hour (None with fewer than MIN_JOBS jobs)."""
     st, w = d["start"].values, d["wait_h"].values
     lo = np.searchsorted(st, (hours - pd.Timedelta(hours=SMOOTH_H - 1)).values, "left")
     hi = np.searchsorted(st, (hours + pd.Timedelta(hours=1)).values, "left")
-    return [r2(np.quantile(w[a:b], q)) if b - a >= MIN_JOBS else None for a, b in zip(lo, hi)]
+    out = {k: [] for k in list(WAIT_QS) + ["mean"]}
+    for a, b in zip(lo, hi):
+        if b - a >= MIN_JOBS:
+            x = w[a:b]
+            for k, v in zip(WAIT_QS, np.quantile(x, list(WAIT_QS.values()))):
+                out[k].append(r4(v))
+            out["mean"].append(r4(x.mean()))
+        else:
+            for k in out:
+                out[k].append(None)
+    return out
 
 
 def in_use(d):
@@ -364,7 +379,23 @@ snaps = snaps[snaps["time"] >= t0]
 
 def stats(d):
     return {"n": int(len(d)), "p50_h": r2(d["wait_h"].median()) if len(d) else None,
-            "p90_h": r2(d["wait_h"].quantile(0.9)) if len(d) else None}
+            "p90_h": r2(d["wait_h"].quantile(0.9)) if len(d) else None,
+            "mean_h": r2(d["wait_h"].mean()) if len(d) else None}
+
+
+def queued(d, pend):
+    """GPUs requested by jobs waiting to start (eligible -> start), hourly mean of 10-min
+    samples, from the started jobs' records plus the jobs pending now. Jobs cancelled
+    while waiting never started, so they aren't in it."""
+    grid = pd.date_range(hours[0], pd.Timestamp(now), freq="10min").values
+    el = np.concatenate([d["eligible"].values, np.array([np.datetime64(p["submit"]) for p in pend], dtype="datetime64[ns]")])
+    st = np.concatenate([d["start"].values, np.full(len(pend), np.datetime64("2262-01-01"), dtype="datetime64[ns]")])
+    g = np.concatenate([d["gpus"].values, np.array([p["gpus"] for p in pend], dtype=int)])
+    oe, os_ = np.argsort(el), np.argsort(st)
+    ce = np.concatenate([[0], np.cumsum(g[oe])])
+    cs = np.concatenate([[0], np.cumsum(g[os_])])
+    q = ce[np.searchsorted(el[oe], grid, "right")] - cs[np.searchsorted(st[os_], grid, "right")]
+    return [r2(v) for v in pd.Series(q, index=grid).resample("h").mean().reindex(hours)]
 
 
 def view(scope):
@@ -377,10 +408,12 @@ def view(scope):
         d = J[J["type"] == t]
         series[t] = {
             "started": [int(v) for v in d.groupby(d["start"].dt.floor("h")).size().reindex(hours, fill_value=0)],
-            "wait_p90_h": rolling_quantile(W[W["type"] == t], 0.9),
+            "wait_h": rolling_waits(W[W["type"] == t]),
             "in_use": in_use(A[A["type"] == t]),
             "total": per[t]["total"],
         }
+        if scope == "ours":   # our queue over the whole window (the live checks only started 2026-12-09)
+            series[t]["queued"] = queued(A[A["type"] == t], [p for p in pending if p["ours"] and p["type"] == t])
     snap_hourly = {}
     S = snaps[snaps["scope"] == scope]
     for t in TYPES + [ANY]:

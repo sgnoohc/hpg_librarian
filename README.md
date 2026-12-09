@@ -57,8 +57,9 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
 - "GPU weather" tab: cluster-wide GPU conditions from every user's GPU jobs. Right now
   (GPUs in use / free / offline per type, jobs waiting for GPUs vs held by their own
   group's limit, wait to start in the last 24 h and 1 h), wait by job size, 30-day
-  charts (90th-percentile wait, % of GPUs in use, queued GPU requests, jobs started per
-  hour), and our QoS's GPU jobs with submit → start → end. An "All of HiPerGator / Our QoS"
+  charts (wait to start for a chosen GPU type as median / 75% / 90% / mean on a log
+  scale, % of GPUs in use, queued GPU requests, jobs started per hour), and our QoS's
+  GPU jobs with submit → start → end. An "All of HiPerGator / Our QoS"
   toggle switches the tables and charts between every user's jobs and ours (our GPUs in
   use, jobs held by our own caps, our QoS caps in the note); the bottom jobs table is
   always ours. See "GPU Weather" below
@@ -297,7 +298,9 @@ so the later tasks of a big array "wait" for days while GPUs sit free (on Dec 3,
 of the 1,659 L4 jobs that waited over 40 h were tasks of 3 arrays). The wait
 statistics therefore count each array once, by its first task to start. The
 "GPUs in use" history is rebuilt from the jobs' start/end times, so it covers the
-whole 30 days; the queue chart starts when snapshots began.
+whole 30 days. The everyone-view queue chart (jobs waiting for GPUs) starts when
+snapshots began; the our-QoS queue is rebuilt from our jobs' eligible → start times, so
+it covers 30 days (jobs cancelled while waiting aren't in it).
 
 ```bash
 ./gpu_weather.py                # one run

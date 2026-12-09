@@ -120,7 +120,7 @@ body {
   flex-wrap: wrap;
 }
 .controls label { font-size: 0.85rem; font-weight: 600; margin-right: 4px; }
-.range-btn, .wrange-btn, .wscope-btn {
+.range-btn, .wrange-btn, .wscope-btn, .wtype-btn {
   padding: 5px 14px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -129,7 +129,7 @@ body {
   cursor: pointer;
   font-size: 0.82rem;
 }
-.range-btn.active, .wrange-btn.active, .wscope-btn.active {
+.range-btn.active, .wrange-btn.active, .wscope-btn.active, .wtype-btn.active {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
@@ -241,6 +241,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
 #weather-section .sub { display: block; font-size: 0.75rem; color: var(--text-secondary); }
 #weather-section .controls { padding: 4px 24px 0; }
 #weather-section .weather-scope { padding: 6px 0 8px; }
+#weather-section .wtype-label { margin-left: 18px; }
 .h-note { font-size: 0.8rem; font-weight: normal; color: var(--text-secondary); }
 .weather-h3 { font-size: 0.95rem; margin: 14px 0 6px; }
 .user-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
@@ -444,6 +445,10 @@ tr:nth-child(even) { background: var(--table-stripe); }
     <button class="wrange-btn" data-hours="72">3d</button>
     <button class="wrange-btn active" data-hours="168">7d</button>
     <button class="wrange-btn" data-hours="720">30d</button>
+    <label class="wtype-label">Wait chart:</label>
+    <button class="wtype-btn" data-type="L4">L4</button>
+    <button class="wtype-btn" data-type="B200">B200</button>
+    <button class="wtype-btn" data-type="RTX Pro 6000">RTX Pro 6000</button>
   </div>
   <div class="grid">
     <div class="chart-container"><div id="chart-w-wait" class="chart-box"></div></div>
@@ -484,6 +489,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
   let weatherHours = 168;
   let weatherShowAll = false;
   let weatherScope = localStorage.getItem('weatherScope') === 'ours' ? 'ours' : 'all';
+  let weatherWaitType = localStorage.getItem('weatherWaitType') || 'B200';
   const WEATHER_ROWS = 20;
   const REFRESH_MS = 5 * 60 * 1000;
   const STALE_MS = 45 * 60 * 1000;  // data refreshes every 10 min
@@ -1246,7 +1252,8 @@ tr:nth-child(even) { background: var(--table-stripe); }
     return (h / 24).toFixed(1) + ' d';
   }
   const fmtWait = st => (!st || !st.n) ? '<span class="sub">no jobs</span>'
-    : fmtDur(st.p50_h) + ' / ' + fmtDur(st.p90_h) + '<span class="sub">' + st.n.toLocaleString() + ' jobs</span>';
+    : fmtDur(st.p50_h) + ' / ' + fmtDur(st.p90_h) + '<span class="sub">' + st.n.toLocaleString() + ' jobs' +
+      (st.mean_h !== undefined && st.mean_h !== null ? ' · mean ' + fmtDur(st.mean_h) : '') + '</span>';
   function fmtWhen(t) {
     if (!t) return '–';
     return toZonedTimes([t])[0].replace('T', ' ').slice(0, 16);
@@ -1275,12 +1282,15 @@ tr:nth-child(even) { background: var(--table-stripe); }
     document.getElementById('weather-note').textContent = (ours
       ? 'Only GPU jobs run under our QoS (' + qosList + '). Free and offline GPUs are still the whole cluster\'s. ' +
         (caps ? 'Our group caps (all GPU types together): ' + caps + '. A job is held when its QoS would go over any of them. ' : '') +
-        'The last column of "Right now" shows all of HiPerGator for comparison. '
+        'The last column of "Right now" shows all of HiPerGator for comparison. ' +
+        'Our queue chart is rebuilt from our jobs\' records (eligible to start), so it covers the whole period; ' +
+        'jobs cancelled while waiting aren\'t in it. '
       : 'Every GPU job in ' + Object.keys(w.metadata.partitions).join(', ') + ' (all users), from Slurm. ' +
         'The last column of "Right now" shows our QoS for comparison. ') +
       '"Wait to start" = start minus eligible time, so it also counts time a job was held by its own group\'s limit. ' +
       'An array counts once, by its first task to start (its later tasks wait on the array\'s own throttle). ' +
-      'Most jobs start within minutes, so the 90th percentile says more than the median. ' +
+      'Most jobs start within minutes but a few wait hours or days, so the wait chart shows the median (half of jobs started within it), ' +
+      'the 75th and 90th percentiles and the mean, for jobs started in the previous ' + w.metadata.smooth_hours + ' h, on a log scale. ' +
       'Queue history is collected every 10 min since ' + fmtWhen(w.metadata.snapshots_since) + '.';
 
     // Right now
@@ -1334,10 +1344,43 @@ tr:nth-child(even) { background: var(--table-stripe); }
     };
     const who = ours ? 'Our ' : '';
     const sm = w.metadata.smooth_hours;
-    plot('chart-w-wait', types.map(t => line(t, S.jobs[t].wait_p90_h, {
-        hovertemplate: '%{y:.2f} h (jobs started in the last ' + sm + ' h)<extra>' + t + '</extra>' })),
-      ours ? 'Our wait to start, 90th percentile' : 'Wait to start, 90th percentile', 'Hours waited',
-      ours ? 'Too few of our GPU jobs started in this period' : 'No GPU jobs started in this period');
+    // Wait to start for one GPU type: median, 75%, 90% (light -> dark in the type's
+    // hue) and the mean (dashed, neutral), on a log axis so a 1-minute median and a
+    // multi-hour tail are both readable. Instant starts sit on a 30 s floor; hover
+    // shows the real value.
+    const wt = types.includes(weatherWaitType) ? weatherWaitType : types[0];
+    document.querySelectorAll('.wtype-btn').forEach(b => b.classList.toggle('active', b.dataset.type === wt));
+    const WJ = S.jobs[wt].wait_h;
+    if (WJ) {
+      const FLOOR = 0.5 / 60;
+      const mix = (hex, f) => {   // f of the type color, the rest the chart background
+        const c = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const bg = /^#[0-9a-f]{6}$/i.test(colors.bg) ? colors.bg : '#ffffff';
+        const [a, b] = [c(hex), c(bg)];
+        return 'rgb(' + a.map((v, i) => Math.round(f * v + (1 - f) * b[i])).join(',') + ')';
+      };
+      const base = weatherColor(wt);
+      const stat = (key, label, color, dash) => {
+        const raw = tail(WJ[key]);
+        return { x, y: raw.map(v => v === null ? null : Math.max(v, FLOOR)), text: raw.map(v => v === null ? '' : fmtDur(v)),
+                 name: label, type: 'scatter', mode: 'lines', connectgaps: false,
+                 line: { color, width: 2, dash: dash || 'solid' }, hovertemplate: '%{text}<extra>' + label + '</extra>' };
+      };
+      const traces = [stat('p90', '90% started within', mix(base, 1)), stat('p75', '75% started within', mix(base, 0.8)),
+                      stat('p50', 'Median', mix(base, 0.6)), stat('mean', 'Mean', colors.muted || '#888', 'dash')];
+      const vals = traces.flatMap(tr => tr.y).filter(v => v !== null);
+      const top = Math.max(1, ...vals) * 1.6;
+      const ticks = [[FLOOR, '≤30 s'], [1 / 60, '1 min'], [5 / 60, '5 min'], [15 / 60, '15 min'], [1, '1 h'], [3, '3 h'],
+                     [12, '12 h'], [24, '1 d'], [72, '3 d'], [168, '7 d'], [720, '30 d']].filter(([v]) => v <= top);
+      plot('chart-w-wait', traces, (ours ? 'Our ' : '') + wt + ' wait to start', 'Wait (log scale)',
+        ours ? 'Too few of our ' + wt + ' jobs started in this period' : 'No ' + wt + ' jobs started in this period',
+        { yaxis: { type: 'log', range: [Math.log10(FLOOR * 0.8), Math.log10(top)], tickvals: ticks.map(t => t[0]), ticktext: ticks.map(t => t[1]),
+                   gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: 'Wait (log scale)', font: { color: colors.text } } } });
+    } else {   // older JSON: 90th percentile only
+      plot('chart-w-wait', types.map(t => line(t, S.jobs[t].wait_p90_h, {
+          hovertemplate: '%{y:.2f} h (jobs started in the last ' + sm + ' h)<extra>' + t + '</extra>' })),
+        'Wait to start, 90th percentile', 'Hours waited', 'No GPU jobs started in this period');
+    }
     if (ours) {
       plot('chart-w-used', types.map(t => line(t, S.jobs[t].in_use, { hovertemplate: '%{y:.1f} GPUs<extra>' + t + '</extra>' })),
         'Our GPUs in use', 'GPUs (hourly average)', 'None of our GPU jobs ran in this period');
@@ -1360,12 +1403,18 @@ tr:nth-child(even) { background: var(--table-stripe); }
         line: { color: weatherColor(t), width: 2, dash: dash || 'solid' },
         hovertemplate: '%{y:.0f} GPUs<extra>' + label + '</extra>' });
     };
+    // Our view: the queue rebuilt from our jobs' records (eligible -> start), so it
+    // covers the whole window. Everyone's view: live checks of jobs waiting for GPUs
+    // (rebuilding it would mostly show jobs held by their own group's cap).
     const qTypes = types.concat(['Any GPU']);
-    plot('chart-w-pending', ours
-        ? qTypes.flatMap(t => [queueLine(t, 'pend_gpu_gpus', t + ' waiting for GPUs'), queueLine(t, 'pend_group_gpus', t + ' held by our cap', 'dot')])
-        : qTypes.map(t => queueLine(t, 'pend_gpu_gpus', t)),
-      who + (ours ? 'queued GPU requests' : 'Queued GPU requests'), ours ? 'GPUs requested' : 'GPUs (reason Resources/Priority)',
-      'Collected every 10 min from ' + fmtWhen(w.metadata.snapshots_since));
+    if (ours && S.jobs[types[0]].queued) {
+      plot('chart-w-pending', types.map(t => line(t, S.jobs[t].queued, { hovertemplate: '%{y:.1f} GPUs<extra>' + t + '</extra>' })),
+        'Our queued GPU requests', 'GPUs (hourly average)', 'None of our GPU jobs waited in this period');
+    } else {
+      plot('chart-w-pending', qTypes.map(t => queueLine(t, 'pend_gpu_gpus', t)),
+        who + 'queued GPU requests', 'GPUs (reason Resources/Priority)',
+        'Collected every 10 min from ' + fmtWhen(w.metadata.snapshots_since));
+    }
     plot('chart-w-started', types.map(t => line(t, S.jobs[t].started, { hovertemplate: '%{y} jobs<extra>' + t + '</extra>' })),
       who + 'GPU jobs started per hour', 'Jobs',
       ours ? 'None of our GPU jobs started in this period' : 'No GPU jobs started in this period');
@@ -1394,6 +1443,12 @@ tr:nth-child(even) { background: var(--table-stripe); }
       'Where a wait is split (for GPUs / group limit / other), it comes from the queue checks every 10 min since ' +
       fmtWhen(w.metadata.reasons_since) + '.';
   }
+
+  document.querySelectorAll('.wtype-btn').forEach(b => b.addEventListener('click', () => {
+    weatherWaitType = b.dataset.type;
+    localStorage.setItem('weatherWaitType', weatherWaitType);
+    renderWeather();
+  }));
 
   document.querySelectorAll('.wscope-btn').forEach(b => b.addEventListener('click', () => {
     weatherScope = b.dataset.scope;
