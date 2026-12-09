@@ -17,8 +17,8 @@ trap 'rm -rf "$SITE"' EXIT
 
 # Site content: page, per-QoS data, finer Snapshot files (fetched on demand),
 # monthly GPU CSVs, storage dashboard JSON (not its history CSVs, color map
-# or people file), and the Pages workflow (workflows fire from the branch
-# that receives the push).
+# or people file), GPU weather JSON (not its job CSVs), and the Pages
+# workflow (workflows fire from the branch that receives the push).
 cp "$DIR/dashboard/index.html" "$SITE/"
 cp "$DIR"/data_*.json "$SITE/"
 mkdir -p "$SITE/snap" "$SITE/gpu_usage" "$SITE/storage" "$SITE/.github/workflows"
@@ -26,6 +26,7 @@ cp "$DIR"/snap/*.json "$SITE/snap/" 2>/dev/null || true
 cp "$DIR"/gpu_usage/*.csv "$SITE/gpu_usage/" 2>/dev/null || true
 cp "$DIR"/storage/*.json "$SITE/storage/" 2>/dev/null || true
 rm -f "$SITE"/storage/*_colors.json "$SITE"/storage/*_people.json
+cp "$DIR/gpu_weather/gpu_weather.json" "$SITE/" 2>/dev/null || true
 cp "$DIR/.github/workflows/deploy-pages.yml" "$SITE/.github/workflows/"
 
 cd "$SITE"

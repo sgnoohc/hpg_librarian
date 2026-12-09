@@ -54,6 +54,11 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   size, TB untouched for a year, newest file, last Slurm job, 1-/7-day change, and
   "partial" / "inactive?" tags) plus who owns the space the scan can't read. See
   "Daily Storage Scan" below
+- "GPU weather" tab: cluster-wide GPU conditions from every user's GPU jobs. Right now
+  (GPUs in use / free / offline per type, jobs waiting for GPUs vs held by their own
+  group's limit, wait to start in the last 24 h and 1 h), wait by job size, 30-day
+  charts (90th-percentile wait, % of GPUs in use, queued GPU requests, jobs started per
+  hour), and our QoS's GPU jobs with submit → start → end. See "GPU Weather" below
 - Dark mode (persisted in browser)
 - Auto-refreshes data every 5 minutes
 
@@ -234,6 +239,7 @@ tail ~/scron/logs/watchdog.log
 | `deploy_pages.sh` | Pushes dashboard + JSON to gh-pages branch |
 | `gpu_monthly.py` | Permanent monthly GPU log (total + per user) in `gpu_usage/`, refreshed every 6h by `run.sh` |
 | `storage.py` | Nightly per-user scan of `/blue/avery`; daily history in `storage/` (own scrontab entry) |
+| `gpu_weather.py` | Every GPU job's submit/start/end (all users) and queue snapshots, run by `run.sh`; history in `gpu_weather/` |
 | `watchdog.sh` | Recovers held scrontab jobs (scancel + `install_scrontab.sh --enable`; never touches non-cron jobs) and emails on stale data |
 | `scron_env.sh` | Wraps scrontab commands: builds the login env inside the job (used with `--export=NIL`) |
 | `scrontab.txt` / `install_scrontab.sh` | Canonical scrontab and its installer |
@@ -258,6 +264,41 @@ Both CSVs are also published to GitHub Pages under `gpu_usage/`.
 ./gpu_monthly.py                      # current + previous month
 ./gpu_monthly.py 2026-04 2026-05      # backfill specific months (only ~6 months exist in Slurm)
 ./gpu_monthly.py --qos avery,p.chang  # other QoS
+```
+
+## GPU Weather
+
+`gpu_weather.py` (run by `run.sh` every 10 min, ~6 s) answers "if I submit a GPU job
+now, how long will it wait?" for all of HiPerGator's GPU partitions (`hpg-b200`,
+`hpg-rtx6000`, `hpg-turin`, `hwgui`). It's not limited to our QoS. Each run:
+
+1. `sinfo` + `squeue`: GPUs total / offline / in use / free per type, and the pending
+   GPU jobs split by reason. *Waiting for GPUs* = `Resources`/`Priority`; *group
+   limit* = `QOS*`/`Assoc*` (the job's own group is at its cap); *other* = dependencies,
+   holds, array throttles, maintenance. One row per type goes to
+   `gpu_weather/snapshots.csv`. Slurm keeps no record of why a job waited, so each
+   pending job's time per reason is added up in `gpu_weather/pending_reasons.json`.
+2. `sacct`: every GPU job that ran since the last run. Finished jobs are appended to
+   `gpu_weather/jobs_<YYYY-MM>.csv` (by end month; permanent, since Slurm purges after
+   ~6 months; months before last month are gzipped), running ones are in
+   `gpu_weather/running.csv`. Columns: job id, GPU type, GPUs, partition, submit,
+   eligible, start, end, state, and `wait_gpu_h` / `wait_group_h` / `wait_other_h`
+   (hours pending for each reason, to ~10 min; blank for jobs that became eligible
+   before tracking began on 2026-12-09). QoS and user are kept only for our QoS.
+3. `gpu_weather/gpu_weather.json` for the dashboard: aggregates only, plus our QoS's
+   jobs. The CSVs stay here.
+
+**Wait** = start − eligible, so dependency and `--begin` time is excluded but time
+held by the group's own limit is not. All of an array's tasks share one eligible time,
+so the later tasks of a big array "wait" for days while GPUs sit free (on Dec 3, 1,654
+of the 1,659 L4 jobs that waited over 40 h were tasks of 3 arrays). The wait
+statistics therefore count each array once, by its first task to start. The
+"GPUs in use" history is rebuilt from the jobs' start/end times, so it covers the
+whole 30 days; the queue chart starts when snapshots began.
+
+```bash
+./gpu_weather.py                # one run
+./gpu_weather.py --backfill 30  # first load the finished jobs of the last 30 days (~3.5 min)
 ```
 
 ## Daily Storage Scan

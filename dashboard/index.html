@@ -120,7 +120,7 @@ body {
   flex-wrap: wrap;
 }
 .controls label { font-size: 0.85rem; font-weight: 600; margin-right: 4px; }
-.range-btn {
+.range-btn, .wrange-btn {
   padding: 5px 14px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -129,7 +129,7 @@ body {
   cursor: pointer;
   font-size: 0.82rem;
 }
-.range-btn.active {
+.range-btn.active, .wrange-btn.active {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
@@ -235,6 +235,12 @@ tr:nth-child(even) { background: var(--table-stripe); }
 .storage-headline { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; font-size: 0.95rem; }
 #storage-table td:nth-child(n+3), #storage-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
 #storage-table tr.sub-row td { color: var(--text-secondary); }
+#weather-now td:nth-child(n+2), #weather-now th:nth-child(n+2),
+#weather-size td:nth-child(n+2), #weather-size th:nth-child(n+2),
+#weather-ours td:nth-child(n+5), #weather-ours th:nth-child(n+5) { text-align: right; font-variant-numeric: tabular-nums; }
+#weather-section .sub { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+#weather-section .controls { padding: 4px 24px 0; }
+.weather-h3 { font-size: 0.95rem; margin: 14px 0 6px; }
 .user-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
             font-size: 0.72rem; color: var(--text-secondary); cursor: help; white-space: nowrap; }
 .real-name { display: block; margin-left: 18px; font-size: 0.75rem; color: var(--text-secondary); }
@@ -267,6 +273,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
   <button class="tab" data-tab="p.chang-b">p.chang-b</button>
   <button class="tab" data-tab="cmsdata">cmsdata</button>
   <button class="tab" data-tab="cmsdata-b">cmsdata-b</button>
+  <button class="tab" data-tab="gpu-weather">GPU weather</button>
 </div>
 <div class="stale-banner" id="stale-banner" role="status" hidden></div>
 
@@ -407,6 +414,51 @@ tr:nth-child(even) { background: var(--table-stripe); }
   </div>
 </div>
 
+<div id="weather-section" hidden>
+  <div class="table-section monthly-head">
+    <h2>GPU weather: all of HiPerGator</h2>
+    <p class="monthly-note" id="weather-note"></p>
+  </div>
+  <div class="table-section">
+    <h3 class="weather-h3">Right now</h3>
+    <table id="weather-now">
+      <thead><tr><th>GPU</th><th>In use</th><th>Free</th><th>Offline</th>
+        <th title="Pending with reason Resources or Priority: waiting for GPUs to free up">Waiting for GPUs</th>
+        <th title="Pending with a QOS/Assoc limit reason: the job's own group is at its cap">Held by group limits</th>
+        <th title="Time from eligible to start, jobs started in the last 24 hours">Wait to start, 24 h<br>median / 90%</th>
+        <th>Last 1 h<br>median / 90%</th>
+        <th title="avery and p.chang QoS jobs started in the last 24 hours">Our jobs, 24 h<br>median / 90%</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h3 class="weather-h3">Wait to start by job size, last 7 days (median / 90%)</h3>
+    <table id="weather-size">
+      <thead><tr><th>GPU</th><th>1 GPU</th><th>2&ndash;7 GPUs</th><th>8+ GPUs (whole node)</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="controls">
+    <label>Time Range:</label>
+    <button class="wrange-btn" data-hours="24">24h</button>
+    <button class="wrange-btn" data-hours="72">3d</button>
+    <button class="wrange-btn active" data-hours="168">7d</button>
+    <button class="wrange-btn" data-hours="720">30d</button>
+  </div>
+  <div class="grid">
+    <div class="chart-container"><div id="chart-w-wait" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-used" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-pending" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-started" class="chart-box"></div></div>
+  </div>
+  <div class="table-section">
+    <h2>Our GPU jobs: submit &rarr; start &rarr; end</h2>
+    <p class="monthly-note" id="weather-ours-note"></p>
+    <table id="weather-ours">
+      <thead><tr><th>Job</th><th>User</th><th>GPU</th><th>State</th><th>GPUs</th><th>Submitted</th><th>Started</th><th>Waited</th><th>Ended</th><th>Ran</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button class="range-btn" id="weather-more" hidden></button>
+  </div>
+</div>
 
 <div class="status-bar" id="status-bar">Loading...</div>
 
@@ -424,6 +476,12 @@ tr:nth-child(even) { background: var(--table-stripe); }
   const STORAGE_FILES = { 'avery': 'storage/avery.json', 'avery-b': 'storage/avery.json' };
   let storageCache = {};
   let storageShowAll = false;
+  // Cluster-wide GPU queue conditions (gpu_weather.py), its own tab.
+  const WEATHER_TAB = 'gpu-weather', WEATHER_FILE = 'gpu_weather.json';
+  const WEATHER_TYPES = ['L4', 'B200', 'RTX Pro 6000'];
+  let weatherHours = 168;
+  let weatherShowAll = false;
+  const WEATHER_ROWS = 20;
   const REFRESH_MS = 5 * 60 * 1000;
   const STALE_MS = 45 * 60 * 1000;  // data refreshes every 10 min
   const OBS_KEYS = ['NCPUS', 'NGPUS', 'MEMORY', 'NJOBS'];
@@ -772,6 +830,8 @@ tr:nth-child(even) { background: var(--table-stripe); }
         fetchCSV('gpu_usage/gpu_monthly_by_user.csv'),
       ]).catch(e => { console.error(e); return [null, null]; });
       if (summary && byUser) monthly = { summary, byUser };
+      const w = await fetchJSON(WEATHER_FILE).catch(e => { console.error(e); return null; });
+      if (w) cache[WEATHER_TAB] = w;
       statusBar.textContent = 'Data loaded at ' + new Date().toLocaleTimeString();
       const meta = cache[currentTab] && cache[currentTab].metadata;
       if (meta && meta.last_updated) {
@@ -831,10 +891,14 @@ tr:nth-child(even) { background: var(--table-stripe); }
     const when = new Date(Date.parse(data.metadata.last_updated)).toLocaleString();
     banner.innerHTML = '<span class="stale-icon" aria-hidden="true">!</span><span><strong>Stale data:</strong> ' +
       currentTab + ' was last updated ' + when + ' (' + fmtAge(age) + ' ago). ' +
-      'Collection is failing for this QoS, so the charts stop at that time.</span>';
+      'Collection is failing for this tab, so the charts stop at that time.</span>';
   }
 
   function renderQoS() {
+    const weather = currentTab === WEATHER_TAB;
+    document.getElementById('qos-section').hidden = weather;
+    document.getElementById('weather-section').hidden = !weather;
+    if (weather) { renderWeather(); return; }
     const data = cache[currentTab];
     if (!data) return;
 
@@ -1162,6 +1226,138 @@ tr:nth-child(even) { background: var(--table-stripe); }
         (u.counted_tb > 0 ? fmtTB(u.counted_tb) : '0') + '</td><td>' + fmtJob(u.last_job) + '</td></tr>';
     }).join('');
   }
+
+  function weatherColor(type) {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const i = WEATHER_TYPES.indexOf(type);
+    return i >= 0 ? series[i] : (dark ? OTHER_COLOR.dark : OTHER_COLOR.light);
+  }
+
+  // Hours as a short duration: 40 s, 12 min, 3.4 h, 2.1 d.
+  function fmtDur(h) {
+    if (h === null || h === undefined) return '–';
+    if (h < 1 / 60) return Math.round(h * 3600) + ' s';
+    if (h < 1) return Math.round(h * 60) + ' min';
+    if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h';
+    return (h / 24).toFixed(1) + ' d';
+  }
+  const fmtWait = st => (!st || !st.n) ? '<span class="sub">no jobs</span>'
+    : fmtDur(st.p50_h) + ' / ' + fmtDur(st.p90_h) + '<span class="sub">' + st.n.toLocaleString() + ' jobs</span>';
+  function fmtWhen(t) {
+    if (!t) return '–';
+    return toZonedTimes([t])[0].replace('T', ' ').slice(0, 16);
+  }
+
+  function renderWeather() {
+    const w = cache[WEATHER_TAB];
+    if (!w) return;
+    updateStale();
+    lastUpdatedEl.textContent = 'Updated: ' + w.metadata.last_updated;
+    const colors = getPlotColors();
+    const types = w.types;
+    document.getElementById('weather-note').textContent =
+      'Every GPU job in ' + Object.keys(w.metadata.partitions).join(', ') + ' (all users), from Slurm. ' +
+      '"Wait to start" = start minus eligible time, so it also counts time a job was held by its own group\'s limit. ' +
+      'An array counts once, by its first task to start (its later tasks wait on the array\'s own throttle). ' +
+      'Most jobs start within minutes, so the 90th percentile says more than the median. ' +
+      'Queue history is collected every 10 min since ' + fmtWhen(w.metadata.snapshots_since) + '.';
+
+    const sw = t => '<span class="swatch" style="background:' + weatherColor(t) + '"></span>';
+    document.querySelector('#weather-now tbody').innerHTML = types.concat(['Any GPU']).map(t => {
+      const r = w.now[t];
+      if (!r) return '';
+      const any = t === 'Any GPU';
+      if (any && !(r.pend_gpu_jobs || r.pend_group_jobs)) return '';
+      const pct = r.total ? Math.round(100 * r.used / r.total) : 0;
+      const waiting = r.pend_gpu_jobs
+        ? r.pend_gpu_jobs.toLocaleString() + ' jobs, ' + r.pend_gpu_gpus.toLocaleString() + ' GPUs' +
+          '<span class="sub">waiting ' + fmtDur(r.pend_gpu_age_p50_h) + ' (median), up to ' + fmtDur(r.pend_gpu_age_max_h) + '</span>'
+        : 'none';
+      return '<tr><td>' + sw(t) + esc(t) + (any ? '<span class="sub">jobs that accept several types</span>' : '') + '</td><td>' +
+        (any ? '' : r.used + ' / ' + r.total + '<span class="sub">' + pct + '%</span>') + '</td><td>' +
+        (any ? '' : r.free) + '</td><td>' + (any ? '' : r.offline) + '</td><td>' + waiting + '</td><td>' +
+        (r.pend_group_jobs ? r.pend_group_jobs.toLocaleString() + ' jobs' : 'none') + '</td><td>' +
+        (any ? '' : fmtWait(r.started_24h)) + '</td><td>' + (any ? '' : fmtWait(r.started_1h)) + '</td><td>' +
+        (any ? '' : fmtWait(r.ours_24h)) + '</td></tr>';
+    }).join('');
+    document.querySelector('#weather-size tbody').innerHTML = types.map(t => {
+      const b = (w.now[t] && w.now[t].by_size_7d) || {};
+      return '<tr><td>' + sw(t) + esc(t) + '</td><td>' + fmtWait(b['1']) + '</td><td>' + fmtWait(b['2-7']) + '</td><td>' + fmtWait(b['8+']) + '</td></tr>';
+    }).join('');
+
+    // Charts over the selected window (hourly).
+    const n = Math.min(weatherHours, w.hours.length);
+    const x = toZonedTimes(w.hours.slice(-n));
+    const tail = a => (a || []).slice(-n);
+    const line = (t, y, extra) => Object.assign({ x, y: tail(y), name: t, type: 'scatter', mode: 'lines',
+      line: { color: weatherColor(t), width: 2 }, connectgaps: false, legendgroup: t }, extra || {});
+    const plot = (id, traces, title, yTitle, empty, extraLayout) => {
+      const layout = Object.assign(chartLayout(colors, title, yTitle, x, 0), extraLayout || {});
+      const hasData = traces.some(tr => tr.y.some(v => v !== null && v !== undefined));
+      Plotly.react(id, hasData ? traces : [], hasData ? layout : withEmptyState(layout, empty, x, colors),
+                   { responsive: true, displayModeBar: true });
+    };
+    const sm = w.metadata.smooth_hours;
+    plot('chart-w-wait', types.map(t => line(t, w.jobs[t].wait_p90_h, {
+        hovertemplate: '%{y:.2f} h (jobs started in the last ' + sm + ' h)<extra>' + t + '</extra>' })),
+      'Wait to start, 90th percentile', 'Hours waited', 'No GPU jobs started in this period');
+    plot('chart-w-used', types.map(t => {
+        const tot = w.jobs[t].total, use = w.jobs[t].in_use;
+        return line(t, use.map(v => (v === null || !tot) ? null : 100 * v / tot), {
+          customdata: tail(use), hovertemplate: '%{y:.0f}% (%{customdata:.0f} of ' + tot + ')<extra>' + t + '</extra>' });
+      }),
+      'GPUs in use (%)', '% of GPUs installed today', 'No GPU jobs in this period',
+      { yaxis: { range: [0, 105], gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: '% of GPUs installed today', font: { color: colors.text } } } });
+    // Queue history is new: draw a marker on points with no neighbor, or a
+    // lone hour would be invisible as a line.
+    const lone = y => y.map((v, i) => (v !== null && (i === 0 || y[i - 1] === null) && (i === y.length - 1 || y[i + 1] === null)) ? 6 : 0);
+    plot('chart-w-pending', types.concat(['Any GPU']).map(t => {
+        const y = tail((w.snapshots[t] || {}).pend_gpu_gpus);
+        return line(t, (w.snapshots[t] || {}).pend_gpu_gpus, { mode: 'lines+markers', marker: { size: lone(y), color: weatherColor(t) },
+          hovertemplate: '%{y:.0f} GPUs<extra>' + t + '</extra>' });
+      }),
+      'Queued GPU requests', 'GPUs (reason Resources/Priority)',
+      'Collected every 10 min from ' + fmtWhen(w.metadata.snapshots_since));
+    plot('chart-w-started', types.map(t => line(t, w.jobs[t].started, { hovertemplate: '%{y} jobs<extra>' + t + '</extra>' })),
+      'GPU jobs started per hour', 'Jobs', 'No GPU jobs started in this period');
+
+    // Our own GPU jobs: pending ones first, then newest submitted. The wait is
+    // split by pending reason where we saw the whole wait.
+    const split = j => {
+      const parts = [['for GPUs', j.wait_gpu_h], ['group limit', j.wait_group_h], ['other', j.wait_other_h]]
+        .filter(([, h]) => h);
+      return parts.length ? '<span class="sub">' + parts.map(([k, h]) => k + ' ' + fmtDur(h)).join(' · ') + '</span>' : '';
+    };
+    const rows = w.our_pending.map(j => '<tr><td>' + esc(j.jobid) + '</td><td>' + esc(j.user) + '</td><td>' + esc(j.type) +
+      '</td><td>PENDING<span class="sub">' + esc(j.reason) + '</span></td><td>' + j.gpus + '</td><td>' + fmtWhen(j.submit) +
+      '</td><td>–</td><td>' + fmtDur(j.wait_h) + ' so far' + split(j) + '</td><td>–</td><td>–</td></tr>')
+      .concat(w.our_jobs.map(j => '<tr><td>' + esc(j.jobid) + '</td><td>' + esc(j.user) + '</td><td>' + esc(j.type) + '</td><td>' +
+        esc(j.state) + '</td><td>' + j.gpus + '</td><td>' + fmtWhen(j.submit) + '</td><td>' + fmtWhen(j.start) + '</td><td>' +
+        fmtDur(j.wait_h) + split(j) + '</td><td>' + fmtWhen(j.end) + '</td><td>' + (j.end ? fmtDur(j.run_h) : 'running') + '</td></tr>'));
+    document.querySelector('#weather-ours tbody').innerHTML =
+      (weatherShowAll ? rows : rows.slice(0, WEATHER_ROWS)).join('') ||
+      '<tr><td colspan="10">No GPU jobs from ' + esc(w.metadata.our_qos.join(', ')) + ' in the last ' + w.metadata.window_days + ' days</td></tr>';
+    const more = document.getElementById('weather-more');
+    more.hidden = rows.length <= WEATHER_ROWS;
+    more.textContent = weatherShowAll ? 'Show fewer' : 'Show all ' + rows.length;
+    document.getElementById('weather-ours-note').textContent = 'QoS ' + w.metadata.our_qos.join(', ') +
+      ': pending jobs, then the ' + w.our_jobs.length + ' most recently submitted (last ' + w.metadata.window_days + ' days). ' +
+      'Where a wait is split (for GPUs / group limit / other), it comes from the queue checks every 10 min since ' +
+      fmtWhen(w.metadata.reasons_since) + '.';
+  }
+
+  document.getElementById('weather-more').addEventListener('click', () => {
+    weatherShowAll = !weatherShowAll;
+    renderWeather();
+  });
+
+  document.querySelectorAll('.wrange-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.wrange-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    weatherHours = +b.dataset.hours;
+    renderWeather();
+  }));
 
   function renderMonthly(colors) {
     const section = document.getElementById('monthly-section');

@@ -4,8 +4,9 @@
 # each of the two cron jobs can recover the other.
 #
 # 1. Stale data: if any data_<qos>.json hasn't been rewritten for STALE_MIN
-#    minutes (parse.py failing, cron job OOM-killed / timing out / gone), or a
-#    daily storage scan (storage/<group>_total.csv) is over 30 h old, email
+#    minutes (parse.py failing, cron job OOM-killed / timing out / gone), or
+#    gpu_weather/gpu_weather.json hasn't either, or a daily storage scan
+#    (storage/<group>_total.csv) is over 30 h old, email
 #    once with the diagnosis, and again when everything recovers.
 #    Recipient: first line of ~/scron/alert_email (kept out of the repo).
 #
@@ -60,6 +61,8 @@ for f in "$DIR"/data_*.json; do
     [ -n "$(find "$f" -mmin +"$STALE_MIN" 2>/dev/null)" ] || continue
     q=$(basename "$f" .json); STALE+=("${q#data_}")
 done
+f="$DIR/gpu_weather/gpu_weather.json"
+[ -e "$f" ] && [ -n "$(find "$f" -mmin +"$STALE_MIN" 2>/dev/null)" ] && STALE+=("gpu-weather")
 for f in "$DIR"/storage/*_total.csv; do
     [ -e "$f" ] || continue
     [ -n "$(find "$f" -mmin +"$STORAGE_STALE_MIN" 2>/dev/null)" ] || continue
@@ -82,6 +85,10 @@ if [ "$NOW_STALE" != "$PREV_STALE" ]; then
                     echo "  $q: last scan finished $(date -r "$DIR/storage/${g}_total.csv" '+%Y-%m-%d %H:%M')" \
                          "(nightly scron-storage job; log ~/scron/logs/storage_$g.log)"
                     tail -5 "$LOGDIR/storage_$g.log" 2>/dev/null | sed 's/^/      /' ;;
+                gpu-weather)
+                    echo "  $q: last written $(date -r "$DIR/gpu_weather/gpu_weather.json" '+%Y-%m-%d %H:%M')" \
+                         "(gpu_weather.py in run.sh; log ~/scron/logs/gpu_weather.log)"
+                    tail -5 "$LOGDIR/gpu_weather.log" 2>/dev/null | sed 's/^/      /' ;;
                 *)  echo "  $q: last written $(date -r "$DIR/data_$q.json" '+%Y-%m-%d %H:%M')" ;;
                 esac
             done
