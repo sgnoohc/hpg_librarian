@@ -55,7 +55,7 @@ STATES = "R,CD,F,TO,CA,OOM,NF,PR,DL,BF"   # every state a job that started can b
 WAIT_COLS = ["wait_gpu_h", "wait_group_h", "wait_other_h"]
 CLASSES = ["gpu", "group", "other"]       # same order as WAIT_COLS
 JOB_COLS = ["jobid", "type", "gpus", "partition", "qos", "user", "submit", "eligible", "start", "end", "state"] + WAIT_COLS
-SNAP_COLS = ["time", "type", "total", "offline", "used", "free"] + \
+SNAP_COLS = ["time", "scope", "type", "total", "offline", "used", "free"] + \
     [f"pend_{c}_{x}" for c in CLASSES for x in ("jobs", "gpus")] + ["pend_gpu_age_p50_h", "pend_gpu_age_max_h"]
 WINDOW_DAYS = 30
 OVERLAP = dt.timedelta(minutes=20)
@@ -187,19 +187,6 @@ for line in run([SQUEUE, "-h", "-r", "-t", "PD", "-p", ",".join(PARTITIONS),
                     "user": user if ours else "", "submit": submit, "reason": reason if ours else ""})
 state["last_snapshot"] = ts(now)
 
-snap_rows = []
-for t in TYPES + [ANY]:
-    row = {"time": ts(now), "type": t, **per.get(t, {"total": 0, "offline": 0, "used": 0, "free": 0})}
-    for cls in CLASSES:
-        mine = [p for p in pending if p["type"] == t and p["cls"] == cls]
-        row[f"pend_{cls}_jobs"] = len(mine)
-        row[f"pend_{cls}_gpus"] = sum(p["gpus"] for p in mine)
-    ages = [p["age_h"] for p in pending if p["type"] == t and p["cls"] == "gpu"]
-    row["pend_gpu_age_p50_h"] = round(float(np.median(ages)), 2) if ages else ""
-    row["pend_gpu_age_max_h"] = round(float(max(ages)), 2) if ages else ""
-    snap_rows.append(row)
-snap_path = os.path.join(OUT, "snapshots.csv")
-pd.DataFrame(snap_rows, columns=SNAP_COLS).to_csv(snap_path, mode="a", header=not os.path.exists(snap_path), index=False)
 
 
 # ---------------------------------------------------------------- 2. jobs (sacct)
@@ -273,6 +260,32 @@ running = [r for r in rows if not r["end"]]
 pd.DataFrame(running, columns=JOB_COLS).to_csv(os.path.join(OUT, "running.csv.tmp"), index=False)
 os.replace(os.path.join(OUT, "running.csv.tmp"), os.path.join(OUT, "running.csv"))
 
+# Snapshot rows, one per view and GPU type. "ours" = our QoS: its GPUs in use (from
+# its running jobs) and its pending jobs; total / offline / free stay the cluster's.
+our_used = {t: sum(r["gpus"] for r in running if r["qos"] and r["type"] == t) for t in TYPES}
+snap_rows = []
+for scope in ("all", "ours"):
+    pend = pending if scope == "all" else [p for p in pending if p["ours"]]
+    for t in TYPES + [ANY]:
+        row = {"time": ts(now), "scope": scope, "type": t, **per.get(t, {"total": 0, "offline": 0, "used": 0, "free": 0})}
+        if scope == "ours":
+            row["used"] = our_used.get(t, 0)
+        for cls in CLASSES:
+            mine = [p for p in pend if p["type"] == t and p["cls"] == cls]
+            row[f"pend_{cls}_jobs"] = len(mine)
+            row[f"pend_{cls}_gpus"] = sum(p["gpus"] for p in mine)
+        ages = [p["age_h"] for p in pend if p["type"] == t and p["cls"] == "gpu"]
+        row["pend_gpu_age_p50_h"] = round(float(np.median(ages)), 2) if ages else ""
+        row["pend_gpu_age_max_h"] = round(float(max(ages)), 2) if ages else ""
+        snap_rows.append(row)
+snap_path = os.path.join(OUT, "snapshots.csv")
+if os.path.exists(snap_path) and "scope" not in open(snap_path).readline().strip().split(","):
+    old = pd.read_csv(snap_path)       # rows from before the scope column: all of HiPerGator
+    old.insert(1, "scope", "all")
+    old.to_csv(snap_path + ".tmp", index=False)
+    os.replace(snap_path + ".tmp", snap_path)
+pd.DataFrame(snap_rows, columns=SNAP_COLS).to_csv(snap_path, mode="a", header=not os.path.exists(snap_path), index=False)
+
 # Forget jobs no longer pending or running (finished ones were dropped above;
 # this catches jobs cancelled while pending).
 keep = {r["jobid"] for r in running}
@@ -308,6 +321,7 @@ alljobs = alljobs[alljobs["end"].isna() | (alljobs["end"] >= t0)]
 jobs = alljobs[alljobs["start"] >= t0].copy()          # started in the window
 jobs["wait_h"] = ((jobs["start"] - jobs["eligible"]).dt.total_seconds() / 3600).clip(lower=0)
 jobs["run_h"] = (jobs["end"] - jobs["start"]).dt.total_seconds() / 3600
+alljobs["ours"] = alljobs["qos"].fillna("") != ""
 jobs["ours"] = jobs["qos"].fillna("") != ""
 jobs = jobs.sort_values("start")
 # Wait statistics: single jobs, plus each array's first task to start (arrays
@@ -343,23 +357,9 @@ def in_use(d):
     return [r2(v) for v in s]
 
 
-series = {}
-for t in TYPES:
-    d = jobs[jobs["type"] == t]
-    series[t] = {
-        "started": [int(v) for v in d.groupby(d["start"].dt.floor("h")).size().reindex(hours, fill_value=0)],
-        "wait_p90_h": rolling_quantile(waits[waits["type"] == t], 0.9),
-        "in_use": in_use(alljobs[alljobs["type"] == t]),
-        "total": per[t]["total"],
-    }
-
 snaps = pd.read_csv(snap_path)
 snaps["time"] = pd.to_datetime(snaps["time"])
 snaps = snaps[snaps["time"] >= t0]
-snap_hourly = {}
-for t in TYPES + [ANY]:
-    s = snaps[snaps["type"] == t].set_index("time").resample("h").mean(numeric_only=True).reindex(hours)
-    snap_hourly[t] = {k: [r2(v) for v in s[k]] for k in ("pend_gpu_gpus", "pend_gpu_jobs", "pend_group_gpus")}
 
 
 def stats(d):
@@ -367,20 +367,54 @@ def stats(d):
             "p90_h": r2(d["wait_h"].quantile(0.9)) if len(d) else None}
 
 
-now_rows = {}
-for r in snap_rows:
-    t = r["type"]
-    d = waits[waits["type"] == t]
-    ago = lambda **kw: d["start"] >= now - dt.timedelta(**kw)
-    now_rows[t] = {k: (r[k] if r[k] != "" else None) for k in SNAP_COLS if k not in ("time", "type")}
-    now_rows[t].update({
-        "started_1h": stats(d[ago(hours=1)]),
-        "started_24h": stats(d[ago(hours=24)]),
-        "ours_24h": stats(d[ago(hours=24) & d["ours"]]),
-        # by job size, last 7 days: a whole 8-GPU node waits very differently from 1 GPU
-        "by_size_7d": {label: stats(d[ago(days=7) & d["gpus"].between(lo, hi)])
-                       for label, lo, hi in (("1", 1, 1), ("2-7", 2, 7), ("8+", 8, 10**6))},
-    })
+def view(scope):
+    """Dashboard data for one view: "all" (every user) or "ours" (our QoS)."""
+    pick = (lambda d: d) if scope == "all" else (lambda d: d[d["ours"]])
+    other = (lambda d: d[d["ours"]]) if scope == "all" else (lambda d: d)
+    J, W, A, C = pick(jobs), pick(waits), pick(alljobs), other(waits)
+    series = {}
+    for t in TYPES:
+        d = J[J["type"] == t]
+        series[t] = {
+            "started": [int(v) for v in d.groupby(d["start"].dt.floor("h")).size().reindex(hours, fill_value=0)],
+            "wait_p90_h": rolling_quantile(W[W["type"] == t], 0.9),
+            "in_use": in_use(A[A["type"] == t]),
+            "total": per[t]["total"],
+        }
+    snap_hourly = {}
+    S = snaps[snaps["scope"] == scope]
+    for t in TYPES + [ANY]:
+        s = S[S["type"] == t].set_index("time").resample("h").mean(numeric_only=True).reindex(hours)
+        snap_hourly[t] = {k: [r2(v) for v in s[k]] for k in ("pend_gpu_gpus", "pend_gpu_jobs", "pend_group_gpus")}
+    now_rows = {}
+    for r in (r for r in snap_rows if r["scope"] == scope):
+        t = r["type"]
+        d, c = W[W["type"] == t], C[C["type"] == t]
+        ago = lambda x, **kw: x["start"] >= now - dt.timedelta(**kw)
+        now_rows[t] = {k: (r[k] if r[k] != "" else None) for k in SNAP_COLS if k not in ("time", "scope", "type")}
+        now_rows[t].update({
+            "started_1h": stats(d[ago(d, hours=1)]),
+            "started_24h": stats(d[ago(d, hours=24)]),
+            "compare_24h": stats(c[ago(c, hours=24)]),     # the other view, for comparison
+            # by job size, last 7 days: a whole 8-GPU node waits very differently from 1 GPU
+            "by_size_7d": {label: stats(d[ago(d, days=7) & d["gpus"].between(lo, hi)])
+                           for label, lo, hi in (("1", 1, 1), ("2-7", 2, 7), ("8+", 8, 10**6))},
+        })
+    return {"now": now_rows, "jobs": series, "snapshots": snap_hourly}
+
+
+# Our QoS group caps (GPU / CPU / memory, shared by all GPU types), for the "ours" note.
+our_caps = {}
+r = subprocess.run(["/opt/slurm/bin/sacctmgr", "-n", "-P", "show", "qos", ",".join(sorted(OUR_QOS)), "format=Name,GrpTRES"],
+                   capture_output=True, text=True, timeout=60)
+for line in r.stdout.splitlines():
+    name, _, tres = line.partition("|")
+    lim = dict(kv.split("=", 1) for kv in tres.split(",") if "=" in kv)
+    if int(lim.get("gres/gpu", 0) or 0) > 0:
+        mem = lim.get("mem", "")
+        mem = f"{int(mem[:-1]) / 1024:.0f} TB" if mem.endswith("M") and int(mem[:-1]) >= 10**6 else \
+              (f"{int(mem[:-1]) // 1024} GB" if mem.endswith("M") else mem.replace("G", " GB").replace("T", " TB"))
+        our_caps[name] = {"gpus": int(lim["gres/gpu"]), "cpus": int(lim.get("cpu", 0) or 0), "mem": mem}
 
 # Our own GPU jobs: pending ones (from squeue), then the most recently submitted.
 fmt = lambda t: None if pd.isna(t) else iso(t)
@@ -403,12 +437,10 @@ data = {
                  "jobs_since": fmt(jobs["start"].min()),
                  "snapshots_since": iso(snaps["time"].min()) if len(snaps) else None,
                  "reasons_since": state["reasons_since"] + OFFSET,
-                 "partitions": PARTITIONS, "our_qos": sorted(OUR_QOS)},
+                 "partitions": PARTITIONS, "our_qos": sorted(OUR_QOS), "our_caps": our_caps},
     "types": TYPES,
-    "now": now_rows,
     "hours": [iso(h) for h in hours],
-    "jobs": series,
-    "snapshots": snap_hourly,
+    "scopes": {"all": view("all"), "ours": view("ours")},
     "our_pending": our_pending,
     "our_jobs": our_jobs,
 }

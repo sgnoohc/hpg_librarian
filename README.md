@@ -58,7 +58,10 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   (GPUs in use / free / offline per type, jobs waiting for GPUs vs held by their own
   group's limit, wait to start in the last 24 h and 1 h), wait by job size, 30-day
   charts (90th-percentile wait, % of GPUs in use, queued GPU requests, jobs started per
-  hour), and our QoS's GPU jobs with submit → start → end. See "GPU Weather" below
+  hour), and our QoS's GPU jobs with submit → start → end. An "All of HiPerGator / Our QoS"
+  toggle switches the tables and charts between every user's jobs and ours (our GPUs in
+  use, jobs held by our own caps, our QoS caps in the note); the bottom jobs table is
+  always ours. See "GPU Weather" below
 - Dark mode (persisted in browser)
 - Auto-refreshes data every 5 minutes
 
@@ -275,8 +278,8 @@ now, how long will it wait?" for all of HiPerGator's GPU partitions (`hpg-b200`,
 1. `sinfo` + `squeue`: GPUs total / offline / in use / free per type, and the pending
    GPU jobs split by reason. *Waiting for GPUs* = `Resources`/`Priority`; *group
    limit* = `QOS*`/`Assoc*` (the job's own group is at its cap); *other* = dependencies,
-   holds, array throttles, maintenance. One row per type goes to
-   `gpu_weather/snapshots.csv`. Slurm keeps no record of why a job waited, so each
+   holds, array throttles, maintenance. One row per GPU type and view (`scope` = `all`
+   or `ours`; for `ours`, `used` is our GPUs in use) goes to `gpu_weather/snapshots.csv`. Slurm keeps no record of why a job waited, so each
    pending job's time per reason is added up in `gpu_weather/pending_reasons.json`.
 2. `sacct`: every GPU job that ran since the last run. Finished jobs are appended to
    `gpu_weather/jobs_<YYYY-MM>.csv` (by end month; permanent, since Slurm purges after
