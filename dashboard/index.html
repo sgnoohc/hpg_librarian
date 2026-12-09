@@ -231,6 +231,17 @@ tr:nth-child(even) { background: var(--table-stripe); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
 #total-table tr.total-row td:first-child { padding-left: 30px; }
 .monthly-note { font-size: 0.8rem; color: var(--text-secondary); }
+.storage-grid { grid-template-columns: 1fr; }
+.storage-headline { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; font-size: 0.95rem; }
+#storage-table td:nth-child(n+3), #storage-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+#storage-table tr.sub-row td { color: var(--text-secondary); }
+.user-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
+            font-size: 0.72rem; color: var(--text-secondary); cursor: help; white-space: nowrap; }
+.real-name { display: block; margin-left: 18px; font-size: 0.75rem; color: var(--text-secondary); }
+#storage-more { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 4px;
+                background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: 0.8rem; }
+#storage-unread-section h3 { font-size: 0.95rem; margin: 18px 0 4px; }
+#storage-unread-table td:nth-child(n+3), #storage-unread-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
 #monthly-table td:not(:first-child), #monthly-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .status-bar {
   padding: 4px 24px;
@@ -343,6 +354,35 @@ tr:nth-child(even) { background: var(--table-stripe); }
       </table>
     </div>
   </div>
+  <div id="storage-section" style="display:none">
+    <div class="table-section monthly-head">
+      <h2 id="storage-title">Storage</h2>
+      <p class="storage-headline" id="storage-headline"></p>
+      <p class="monthly-note" id="storage-note"></p>
+    </div>
+    <div class="grid storage-grid">
+      <div class="chart-container"><div id="chart-storage" class="chart-box"></div></div>
+    </div>
+    <div class="table-section">
+      <table id="storage-table">
+        <thead><tr><th>#</th><th>User</th><th>Size (TB)</th><th>Share</th><th>Files</th>
+          <th title="Size of this user's files not modified in over a year">Untouched 1 yr+ (TB)</th>
+          <th title="Most recent modification time of any file this user owns here">Newest file</th>
+          <th title="Most recent Slurm job submission, any account (Slurm keeps ~6 months)">Last Slurm job</th>
+          <th>1-day change (TB)</th><th>7-day change (TB)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button id="storage-more" type="button" style="display:none"></button>
+      <div id="storage-unread-section">
+        <h3 id="storage-unread-title">Not counted</h3>
+        <p class="monthly-note" id="storage-unread-note"></p>
+        <table id="storage-unread-table">
+          <thead><tr><th>User</th><th>Folders the scan can't open</th><th>Counted above (TB)</th><th>Last Slurm job</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
   <div class="table-section">
     <h2>Current User Usage (Last Time Bin)</h2>
     <table id="user-table">
@@ -380,6 +420,10 @@ tr:nth-child(even) { background: var(--table-stripe); }
     'cmsdata': 'data_cmsdata.json',
     'cmsdata-b': 'data_cmsdata-b.json',
   };
+  // Daily per-user storage scans (storage.py), shown on the tabs of the group that owns the space.
+  const STORAGE_FILES = { 'avery': 'storage/avery.json', 'avery-b': 'storage/avery.json' };
+  let storageCache = {};
+  let storageShowAll = false;
   const REFRESH_MS = 5 * 60 * 1000;
   const STALE_MS = 45 * 60 * 1000;  // data refreshes every 10 min
   const OBS_KEYS = ['NCPUS', 'NGPUS', 'MEMORY', 'NJOBS'];
@@ -720,6 +764,9 @@ tr:nth-child(even) { background: var(--table-stripe); }
         const d = await fetchJSON(tier.file).catch(e => { console.error(e); return oldSnap[currentTab][snapRes]; });
         snapCache[currentTab] = { [snapRes]: d };
       }
+      const sFiles = [...new Set(Object.values(STORAGE_FILES))];
+      const sData = await Promise.all(sFiles.map(f => fetchJSON(f).catch(e => { console.error(e); return null; })));
+      sFiles.forEach((f, i) => { if (sData[i]) storageCache[f] = sData[i]; });
       const [summary, byUser] = await Promise.all([
         fetchCSV('gpu_usage/gpu_monthly.csv'),
         fetchCSV('gpu_usage/gpu_monthly_by_user.csv'),
@@ -880,6 +927,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
     renderPendingTable(data);
     renderTotalTable(data, obsSource, times, startIdx, endIdx, useSnapshot, pend);
     renderMonthly(colors);
+    renderStorage(colors);
   }
 
   // Stacked-area traces, one per user. Users stack in color-slot order (the
@@ -1007,6 +1055,112 @@ tr:nth-child(even) { background: var(--table-stripe); }
 
   function swatch(data, user) {
     return '<span class="swatch" style="background:' + userColor(data, user).color + '"></span>';
+  }
+
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmtTB = v => v >= 10 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v.toFixed(3);
+  const fmtChange = v => (v === null || v === undefined) ? '–' : v > 0 ? '+' + fmtTB(v) : v < 0 ? '−' + fmtTB(-v) : '0';
+
+  // Per-user storage from the daily scan: daily stacked bars (users in their
+  // stable colors, the rest grey, unreadable space hatched) against the quota,
+  // and a top-users table.
+  function renderStorage(colors) {
+    const section = document.getElementById('storage-section');
+    const s = storageCache[STORAGE_FILES[currentTab]];
+    if (!s) { section.style.display = 'none'; return; }
+    section.style.display = '';
+    const L = s.latest;
+    const pct = 100 * L.used_tb / L.quota_tb;
+    const scanAgeDays = Math.floor((Date.now() - Date.parse(L.date + 'T00:00:00')) / 86400000);
+    document.getElementById('storage-title').textContent = 'Storage: ' + s.path;
+    document.getElementById('storage-headline').innerHTML =
+      (pct >= 95 ? '<span class="stale-icon" aria-hidden="true">!</span><strong>Nearly full:</strong> ' : '') +
+      fmtTB(L.used_tb) + ' of ' + fmtTB(L.quota_tb) + ' TB used (' + pct.toFixed(1) + '%), ' +
+      (L.files / 1e6).toFixed(1) + ' M files, as of ' + esc(L.date) +
+      (scanAgeDays >= 2 ? ' <span class="stale-icon" aria-hidden="true">!</span><strong>Last scan is ' + scanAgeDays + ' days old</strong>' : '');
+    document.getElementById('storage-note').textContent =
+      'Scanned nightly over the whole tree, summed by file owner (last scan took ' +
+      Math.round(L.scan_minutes) + ' min). Sizes in TB as blue_quota reports them. History kept since ' +
+      s.dates[0] + '.';
+
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const grey = dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    const x = s.dates;
+    const bar = (y, name, color, extra) => Object.assign({
+      x, y, name, type: 'bar', width: 0.8 * 86400000,   // explicit: with one date Plotly would make it 1 ms wide
+      marker: { color, line: { color: colors.bg, width: 1 } },   // surface gap between stacked segments
+      hovertemplate: '%{y:.2f} TB<extra>' + esc(name) + '</extra>',
+    }, extra || {});
+    const traces = usersBySlot(s, Object.keys(s.series)).map(u => {
+      const c = userColor(s, u);
+      return bar(s.series[u], u, c.color, { legendgroup: c.other ? 'other' : u, _other: c.other });
+    });
+    traces.push(bar(s.other_tb, 'Other users', grey, { legendgroup: 'other', _other: true }));
+    const others = traces.filter(t => t._other);
+    others.forEach((t, i) => { t.showlegend = i === 0; });
+    if (others.length) others[0].name = 'Other';   // legend label only; each hover keeps its own name
+    traces.push(bar(s.unreadable_tb, 'Not counted (unreadable)', grey,
+      { marker: { color: colors.bg, line: { color: colors.bg, width: 1 }, pattern: { shape: '/', fgcolor: grey, size: 6, solidity: 0.4 } } }));
+
+    const layout = chartLayout(colors, 'Daily storage by user (' + esc(s.group) + ')', 'TB', x, 0);
+    layout.barmode = 'stack';
+    layout.bargap = 0.2;
+    layout.xaxis.type = 'date';
+    layout.xaxis.title = { text: 'Scan date', font: { size: 11, color: colors.text } };
+    if (x.length < 14) {   // a few days: keep bars day-wide instead of filling the plot
+      const day = 86400000, t0 = Date.parse(x[0]), t1 = Date.parse(x[x.length - 1]);
+      layout.xaxis.range = [new Date(t0 - day).toISOString().slice(0, 10), new Date(Math.max(t1, t0 + 13 * day) + day).toISOString().slice(0, 10)];
+    }
+    layout.yaxis.range = [0, Math.max(L.quota_tb, ...s.used_tb) * 1.1];
+    layout.shapes = [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: L.quota_tb, y1: L.quota_tb,
+                       line: { color: 'red', dash: 'dash', width: 2 }, layer: 'above' }];
+    layout.annotations = [{ xref: 'paper', x: 1, y: L.quota_tb, text: 'Quota: ' + fmtTB(L.quota_tb) + ' TB',
+                            showarrow: false, font: { color: 'red', size: 10 }, xanchor: 'right', yanchor: 'bottom' }];
+    Plotly.react('chart-storage', traces, layout, { responsive: true, displayModeBar: true });
+
+    const share = tb => (100 * tb / L.used_tb).toFixed(1) + '%';
+    const unreadBy = Object.fromEntries(L.unreadable.map(u => [u.owner, u]));
+    const tag = (text, title) => ' <span class="user-tag" title="' + title + '">' + text + '</span>';
+    const daysSince = d => d ? (Date.now() - Date.parse(d + 'T00:00:00')) / 86400000 : null;
+    // "inactive?": no Slurm job in the ~6 months Slurm keeps, and nothing modified in 6+ months.
+    const inactive = r => r.last_job === '' && daysSince(r.newest) !== null && daysSince(r.newest) > 182;
+    const userCell = (user, name, r) => swatch(s, user) + esc(user) +
+      (r && unreadBy[user] ? tag('partial', 'Some of this user\'s folders can\'t be read by the scan, so their real usage is higher. See &quot;Not counted&quot; below.') : '') +
+      (r && inactive(r) ? tag('inactive?', 'No Slurm job in ~6 months and no file here modified in 6+ months: possibly left the group.') : '') +
+      (name ? '<span class="real-name">' + esc(name) + '</span>' : '');
+    const fmtJob = j => j === '' ? 'none in 6 mo' : (j || '–');
+    const fmtOld = r => r.old_tb === null || r.old_tb === undefined ? '–'
+      : fmtTB(r.old_tb) + (r.tb > 0 ? ' (' + Math.round(100 * r.old_tb / r.tb) + '%)' : '');
+    const SHOW_N = 25;
+    const rows = L.users.map((r, i) => '<tr' + (i >= SHOW_N && !storageShowAll ? ' style="display:none"' : '') + '><td>' + (i + 1) +
+      '</td><td>' + userCell(r.user, r.name, r) + '</td><td>' + fmtTB(r.tb) + '</td><td>' + share(r.tb) + '</td><td>' +
+      r.files.toLocaleString() + '</td><td>' + fmtOld(r) + '</td><td>' + (r.newest || '–') + '</td><td>' + fmtJob(r.last_job) +
+      '</td><td>' + fmtChange(r.change_1d) + '</td><td>' + fmtChange(r.change_7d) + '</td></tr>');
+    if (L.others.n) rows.push('<tr class="sub-row"><td></td><td>Others (' + L.others.n + ' users)</td><td>' + fmtTB(L.others.tb) +
+      '</td><td>' + share(L.others.tb) + '</td><td>' + L.others.files.toLocaleString() + '</td><td></td><td></td><td></td><td></td><td></td></tr>');
+    const unread = s.unreadable_tb[s.unreadable_tb.length - 1];
+    rows.push('<tr class="sub-row"><td></td><td>Not counted (see below)</td><td>' + fmtTB(unread) + '</td><td>' +
+      share(unread) + '</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    document.querySelector('#storage-table tbody').innerHTML = rows.join('');
+    const more = document.getElementById('storage-more');
+    more.style.display = L.users.length > SHOW_N ? '' : 'none';
+    more.textContent = storageShowAll ? 'Show top ' + SHOW_N + ' only' : 'Show all ' + L.users.length + ' users';
+    more.onclick = () => { storageShowAll = !storageShowAll; renderStorage(colors); };
+    // Who owns the space the scan can't see: folders only their owner can open.
+    document.getElementById('storage-unread-section').style.display = (L.unreadable.length || unread > 0) ? '' : 'none';
+    document.getElementById('storage-unread-title').textContent =
+      'Not counted: ' + fmtTB(unread) + ' TB' + (L.unreadable.length ? ' in folders only their owners can open' : '');
+    document.getElementById('storage-unread-note').textContent = L.unreadable.length
+      ? 'The quota total minus everything the scan counted. These users\' real usage is higher than shown above; ' +
+        'how the ' + fmtTB(unread) + ' TB splits between them is unknown. Running "chmod -R g+rX <folder>" lets the next nightly scan count it.'
+      : 'The quota total minus everything the scan counted (files created or deleted during the scan).';
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    document.querySelector('#storage-unread-table tbody').innerHTML = L.unreadable.map(u => {
+      const what = u.whole.map(d => esc(d) + '/ (whole folder)')
+        .concat(u.partial.map(p => plural(p.subdirs, 'subfolder') + ' in ' + esc(p.dir) + '/')).join('; ');
+      return '<tr><td>' + userCell(u.owner, u.name, null) + '</td><td>' + what + '</td><td>' +
+        (u.counted_tb > 0 ? fmtTB(u.counted_tb) : '0') + '</td><td>' + fmtJob(u.last_job) + '</td></tr>';
+    }).join('');
   }
 
   function renderMonthly(colors) {

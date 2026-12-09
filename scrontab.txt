@@ -27,6 +27,20 @@
 #SCRON --mem=8G
 */10 * * * * /home/p.chang/librarian/scron_env.sh '~/librarian/run.sh'
 
+# --- /blue/avery storage: nightly per-user scan (storage.py, 16 parallel find) ---
+# Waits for any scan still running (flock), then skips if today's scan is already recorded.
+#SCRON --export=NIL
+#SCRON --partition=hpg-default
+#SCRON --job-name=scron-storage
+#SCRON --time=10:00:00
+#SCRON --cpus-per-task=4
+# Not for Python (~200 MB): kernel inode cache from find's stat() counts against
+# the limit (~1.4 KB/file). 4G was OOM-killed at ~19 M of 54 M files.
+#SCRON --mem=32G
+#SCRON --output=/home/p.chang/scron/logs/storage_avery.log
+#SCRON --open-mode=append
+30 1 * * * /home/p.chang/librarian/scron_env.sh '/usr/bin/python3 ~/librarian/storage.py --group avery --workers 16 --skip-if-done'
+
 # --- lori daily report at 06:00 ---
 #SCRON --export=NIL
 #SCRON --partition=hpg-default

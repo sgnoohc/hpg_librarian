@@ -26,6 +26,10 @@ scp $(for q in $QOS_LIST; do echo data_$q.json; done) uaf-10:~/public_html/hpg/u
 scp -r snap uaf-10:~/public_html/hpg/usage/
 scp dashboard/index.html uaf-10:~/public_html/hpg/usage/
 scp -r gpu_usage uaf-10:~/public_html/hpg/usage/
+# Daily storage scans (storage.py, own nightly cron job): dashboard JSON only;
+# the history CSVs stay here.
+STORAGE_JSON=$(ls storage/*.json 2>/dev/null | grep -vE '_(colors|people)\.json$')
+[ -n "$STORAGE_JSON" ] && scp $STORAGE_JSON uaf-10:~/public_html/hpg/usage/storage/
 
 # Deploy to GitHub Pages
 module load git

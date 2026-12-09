@@ -4,8 +4,9 @@
 # each of the two cron jobs can recover the other.
 #
 # 1. Stale data: if any data_<qos>.json hasn't been rewritten for STALE_MIN
-#    minutes (parse.py failing, cron job OOM-killed / timing out / gone),
-#    email once with the diagnosis, and again when everything recovers.
+#    minutes (parse.py failing, cron job OOM-killed / timing out / gone), or a
+#    daily storage scan (storage/<group>_total.csv) is over 30 h old, email
+#    once with the diagnosis, and again when everything recovers.
 #    Recipient: first line of ~/scron/alert_email (kept out of the repo).
 #
 # 2. Held cron jobs: a scrontab job whose launch fails (e.g. "user env
@@ -20,6 +21,7 @@ LOGDIR="$HOME/scron/logs"
 LOGFILE="$LOGDIR/watchdog.log"
 STATE="$LOGDIR/.stale_qos"
 STALE_MIN=${STALE_MIN:-45}
+STORAGE_STALE_MIN=${STORAGE_STALE_MIN:-1800}   # daily storage scan: alarm after 30 h
 ALERT_TO=$(head -1 "$HOME/scron/alert_email" 2>/dev/null)
 ALERT_SMTP=${ALERT_SMTP:-smtp.ufl.edu}
 DASHBOARD=https://sgnoohc.github.io/hpg_librarian/
@@ -58,6 +60,11 @@ for f in "$DIR"/data_*.json; do
     [ -n "$(find "$f" -mmin +"$STALE_MIN" 2>/dev/null)" ] || continue
     q=$(basename "$f" .json); STALE+=("${q#data_}")
 done
+for f in "$DIR"/storage/*_total.csv; do
+    [ -e "$f" ] || continue
+    [ -n "$(find "$f" -mmin +"$STORAGE_STALE_MIN" 2>/dev/null)" ] || continue
+    STALE+=("storage:$(basename "$f" _total.csv)")
+done
 NOW_STALE="${STALE[*]}"
 PREV_STALE=$(cat "$STATE" 2>/dev/null)
 if [ "$NOW_STALE" != "$PREV_STALE" ]; then
@@ -70,7 +77,13 @@ if [ "$NOW_STALE" != "$PREV_STALE" ]; then
             echo "$DASHBOARD"
             echo
             for q in "${STALE[@]}"; do
-                echo "  $q: last written $(date -r "$DIR/data_$q.json" '+%Y-%m-%d %H:%M')"
+                case $q in
+                storage:*) g=${q#storage:}
+                    echo "  $q: last scan finished $(date -r "$DIR/storage/${g}_total.csv" '+%Y-%m-%d %H:%M')" \
+                         "(nightly scron-storage job; log ~/scron/logs/storage_$g.log)"
+                    tail -5 "$LOGDIR/storage_$g.log" 2>/dev/null | sed 's/^/      /' ;;
+                *)  echo "  $q: last written $(date -r "$DIR/data_$q.json" '+%Y-%m-%d %H:%M')" ;;
+                esac
             done
             echo
             echo "Recent runs of the scron-librarian cron job (OUT_OF_ME+ = out of memory):"
@@ -86,7 +99,7 @@ if [ "$NOW_STALE" != "$PREV_STALE" ]; then
                 tail -15 "$HOME/slurm-$JOB.out"
             fi
             echo
-            echo "You'll get one more email when every QoS is updating again."
+            echo "You'll get one more email when everything is updating again."
         } | send_alert "[librarian] dashboard data stale: $NOW_STALE"
     else
         log "stale data recovered (was: $PREV_STALE)"

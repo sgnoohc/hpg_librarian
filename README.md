@@ -49,6 +49,11 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   free. Delete `user_colors.json` to reassign from scratch
 - Stale-data warning: a tab whose data is over 45 min old gets a ⚠ mark and a banner with the
   last update time, so a failing collector never passes for current data
+- Storage section (avery and avery-b tabs): `/blue/avery` used vs quota (with a warning
+  at 95%), daily per-user stacked bars since tracking began, and a users table (name,
+  size, TB untouched for a year, newest file, last Slurm job, 1-/7-day change, and
+  "partial" / "inactive?" tags) plus who owns the space the scan can't read. See
+  "Daily Storage Scan" below
 - Dark mode (persisted in browser)
 - Auto-refreshes data every 5 minutes
 
@@ -228,6 +233,7 @@ tail ~/scron/logs/watchdog.log
 | `run.sh` | Main pipeline: runs parse, SCPs files, deploys to GitHub Pages |
 | `deploy_pages.sh` | Pushes dashboard + JSON to gh-pages branch |
 | `gpu_monthly.py` | Permanent monthly GPU log (total + per user) in `gpu_usage/`, refreshed every 6h by `run.sh` |
+| `storage.py` | Nightly per-user scan of `/blue/avery`; daily history in `storage/` (own scrontab entry) |
 | `watchdog.sh` | Recovers held scrontab jobs (scancel + `install_scrontab.sh --enable`; never touches non-cron jobs) and emails on stale data |
 | `scron_env.sh` | Wraps scrontab commands: builds the login env inside the job (used with `--export=NIL`) |
 | `scrontab.txt` / `install_scrontab.sh` | Canonical scrontab and its installer |
@@ -252,6 +258,62 @@ Both CSVs are also published to GitHub Pages under `gpu_usage/`.
 ./gpu_monthly.py                      # current + previous month
 ./gpu_monthly.py 2026-04 2026-05      # backfill specific months (only ~6 months exist in Slurm)
 ./gpu_monthly.py --qos avery,p.chang  # other QoS
+```
+
+## Daily Storage Scan
+
+Lustre won't show another user's quota, so `storage.py` measures per-user usage by
+scanning the tree with GNU `find -printf "%U %k"`, 16 at a time, summed by file owner.
+Work starts as ~17,000 pieces (directories 3 levels down); a piece that took over
+5 minutes is split breadth-first into 16+ pieces on the next scan and stays split
+(~106,000 pieces by the second scan; about 45-55 min for 47 M files). Each piece's time
+is kept in `storage/.avery_unit_seconds.json` and the slowest pieces start first, so one
+huge tree can't hold up the end. The group total is the directory's project quota (the same
+number as `blue_quota`). The `scron-storage` cron job runs it nightly at 01:30; a run
+that starts while another scan is going waits for it.
+
+Why not `lfs find --lazy`: it opens every file, so it silently skips other users'
+private files (mode 600), and it measured 2.4x slower (718 vs 1,694 files/s).
+
+History, one row per day (rerunning on the same day replaces that day's rows):
+
+- `storage/avery_users.csv`: date, user, kbytes, files, newest file's date, kbytes not
+  modified in over a year
+- `storage/avery_dirs.csv`: the same per top-level directory and owner
+- `storage/avery_people.json` (latest only): each user's name (from the account's
+  GECOS field; the e-mail addresses there are dropped) and last Slurm job submission
+  (any account; searched back 7/30/90/180 days, Slurm keeps ~6 months)
+- `storage/avery_total.csv`: date, used/quota/files from the quota, what the scan
+  counted, the directories it could not enter (full paths), and the scan time
+
+`storage/avery.json` (built from the CSVs) feeds the dashboard and is the only file
+published. It names unreadable directories by top-level directory only.
+"Not counted" on the dashboard is the quota total minus what the scan counted:
+directories without read+execute for us (e.g. mode `drwx------`), and files written or
+deleted during the scan. A table lists each user with such folders (whole folders, or
+how many subfolders where), and the top-users table tags them "partial".
+
+The users table (top 25, "Show all" for the rest) also shows each user's real name,
+TB untouched for a year, newest file, and last Slurm job, and tags "inactive?" when
+there's no job in ~6 months and no file modified in 6+ months: candidates for having
+left the group. File dates are modification times (Lustre doesn't keep useful access
+times). Sizes are allocated KiB (`%k`), shown in TB as
+`blue_quota` does (1 TB = 1024⁴ bytes). Hard-linked files count once per name.
+
+Memory: `find`'s `stat()` leaves ~1.4 KB of kernel inode cache per file, and Slurm
+charges it to the job, so the job sits at its memory limit (32 GB) the whole scan
+while the kernel reclaims. 4 GB was OOM-killed at ~19 M files. Each `find` runs
+with `oom_score_adj=1000`, so if reclaim falls behind the kernel kills one `find`
+(that piece is retried alone at the end) instead of the scanner holding all the
+totals. The log's last lines report how often the limit was hit and any OOM kills.
+
+The watchdog emails if a storage scan is over 30 hours old. The log is
+`~/scron/logs/storage_avery.log`.
+
+```bash
+./storage.py                                  # full scan (run it as a Slurm job)
+./storage.py --only jlow,ekoenig              # test: scan two top-level dirs, print, write nothing
+./storage.py --json-only                      # rebuild storage/avery.json from the CSVs
 ```
 
 ## Tuning
