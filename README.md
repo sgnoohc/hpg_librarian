@@ -199,8 +199,10 @@ Add the following:
 
 ```
 #SCRON --export=NIL
+#SCRON --account=<user> --qos=<user>
 */5 * * * * /home/<user>/librarian/scron_env.sh '~/librarian/watchdog.sh'
 #SCRON --export=NIL
+#SCRON --account=<user> --qos=<user>-b
 */10 * * * * /home/<user>/librarian/scron_env.sh '~/librarian/run.sh'
 ```
 
@@ -211,8 +213,22 @@ This runs:
   scrontab jobs, and emails when any `data_<qos>.json` is over 45 min old (once when it
   goes stale, with the cron job's recent states and error output, and once when it
   recovers). Put the recipient address on the first line of `~/scron/alert_email`
-  (kept out of the repo); mail goes through `smtp.ufl.edu` (`ALERT_SMTP` to change)
+  (kept out of the repo); mail goes through `smtp.ufl.edu` (`ALERT_SMTP` to change).
+  The email lists the dashboard jobs' states and, if one waits on a QoS limit, who is
+  using that QoS. If no `run.sh` has finished for 25 min (`FALLBACK_MIN`) and none is
+  running, it submits a one-off `run.sh` (job `librarian-fallback`) in the first QoS
+  with a free CPU (`FALLBACK_QOS`: p.chang-b, p.chang, cmsdata-b); one pending over
+  15 min is cancelled and retried in the next QoS. `run.sh` holds a lock, so a fallback
+  and a cron run never overlap
 - **run.sh** every 10 minutes: regenerates data and deploys
+
+**Keep the cron jobs out of a small QoS that others can fill.** On 2026-12-11
+another user's 16-CPU, 10-hour interactive job filled the p.chang QoS (16-CPU cap):
+every cron job, the watchdog included, sat in `QOSGrpCpuLimit` and the dashboard froze.
+All jobs except the watchdog now run in the burst QoS p.chang-b (144-CPU cap, never
+above 32 used in 30 days; preemption is off cluster-wide, and test jobs started within
+2 min). The watchdog stays in p.chang so the two can't be stopped by the same thing,
+and every `run.sh` also runs the watchdog at the end.
 
 **Do not use `--export=NONE`.** It makes Slurm load your login environment
 on the compute node with a short timeout (an implicit `--get-user-env`). When that times out, the

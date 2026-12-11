@@ -4,6 +4,11 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 LOG=$HOME/scron/logs/testlogs.txt
 QOS_LIST="avery avery-b p.chang p.chang-b cmsdata cmsdata-b"
 
+# One run at a time: the watchdog's fallback run (librarian-fallback) and the
+# cron run can overlap. A killed run releases the lock with its process.
+exec 8>"$HOME/scron/logs/.run.lock"
+flock -n 8 || { echo "$(date '+%Y-%m-%d %H:%M:%S') run.sh skipped: another run is still going" >> $LOG; exit 0; }
+
 source /etc/profile.d/modules.sh
 
 cd ${DIR}

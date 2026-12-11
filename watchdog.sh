@@ -10,6 +10,13 @@
 #    once with the diagnosis, and again when everything recovers.
 #    Recipient: first line of ~/scron/alert_email (kept out of the repo).
 #
+# 1b. Fallback run: if no run.sh has finished for FALLBACK_MIN minutes (its log,
+#    testlogs.txt, is written at the end of every run) and none is running,
+#    submit a one-off run.sh (job librarian-fallback) in the first QoS of
+#    FALLBACK_QOS with a free CPU. A fallback pending for over 15 min is
+#    cancelled and retried in the next QoS. Covers a full QoS (2026-12-11:
+#    another user's 16-CPU job filled p.chang for 10 h) or a starved cron job.
+#
 # 2. Held cron jobs: a scrontab job whose launch fails (e.g. "user env
 #    retrieval failed requeued held") stays held forever: Slurm rejects
 #    scontrol release/requeue for cron jobs. The only recovery is to scancel it
@@ -23,6 +30,9 @@ LOGFILE="$LOGDIR/watchdog.log"
 STATE="$LOGDIR/.stale_qos"
 STALE_MIN=${STALE_MIN:-45}
 STORAGE_STALE_MIN=${STORAGE_STALE_MIN:-1800}   # daily storage scan: alarm after 30 h
+FALLBACK_MIN=${FALLBACK_MIN:-25}               # no finished run.sh for this long -> fallback run
+FALLBACK_QOS=${FALLBACK_QOS:-"p.chang-b:p.chang p.chang:p.chang cmsdata-b:cmsdata"}   # qos:account, in order
+SQUEUE=/opt/slurm/bin/squeue
 ALERT_TO=$(head -1 "$HOME/scron/alert_email" 2>/dev/null)
 ALERT_SMTP=${ALERT_SMTP:-smtp.ufl.edu}
 DASHBOARD=https://sgnoohc.github.io/hpg_librarian/
@@ -79,6 +89,13 @@ if [ "$NOW_STALE" != "$PREV_STALE" ]; then
             echo "Dashboard data has not updated for over $STALE_MIN minutes: $NOW_STALE"
             echo "$DASHBOARD"
             echo
+            echo "Dashboard jobs now (a QOSGrp* reason = that QoS is full):"
+            $SQUEUE --me -h -n scron-librarian,scron-watchdog,librarian-fallback -o "  %i %j %T qos=%q %r" 2>/dev/null
+            for q in $($SQUEUE --me -h -t PD -n scron-librarian,librarian-fallback -o "%q %r" 2>/dev/null | awk '$2 ~ /^QOS/ {print $1}' | sort -u); do
+                echo "  Running in QoS $q:"
+                $SQUEUE -h -t R -q "$q" -o "    %u %j %C CPUs, started %S, limit %l" 2>/dev/null
+            done
+            echo
             for q in "${STALE[@]}"; do
                 case $q in
                 storage:*) g=${q#storage:}
@@ -112,6 +129,36 @@ if [ "$NOW_STALE" != "$PREV_STALE" ]; then
         log "stale data recovered (was: $PREV_STALE)"
         echo "All QoS data is updating again (was stale: $PREV_STALE). $DASHBOARD" \
             | send_alert "[librarian] dashboard data recovered: $PREV_STALE"
+    fi
+fi
+
+# ---- 1b. fallback run ----
+RUNLOG="$LOGDIR/testlogs.txt"
+if [ -n "$(find "$RUNLOG" -mmin +"$FALLBACK_MIN" 2>/dev/null)" ] && \
+   [ -z "$($SQUEUE --me -h -t R -n scron-librarian,librarian-fallback -o %i 2>/dev/null)" ]; then
+    SKIP=""
+    read -r FB_ID FB_QOS FB_SUBMIT <<<"$($SQUEUE --me -h -t PD -n librarian-fallback -o "%i %q %V" 2>/dev/null | head -1)"
+    if [ -n "$FB_ID" ] && [ $(( $(date +%s) - $(date -d "$FB_SUBMIT" +%s) )) -gt 900 ]; then
+        /opt/slurm/bin/scancel "$FB_ID"
+        log "fallback $FB_ID pending over 15 min in $FB_QOS: cancelled, trying another QoS"
+        SKIP=$FB_QOS; FB_ID=""
+    fi
+    if [ -z "$FB_ID" ]; then
+        for qa in $FALLBACK_QOS; do
+            q=${qa%%:*}; a=${qa##*:}
+            [ "$q" = "$SKIP" ] && continue
+            cap=$(/opt/slurm/bin/sacctmgr -n -P show qos "$q" format=GrpTRES 2>/dev/null | tr ',' '\n' | sed -n 's/^cpu=//p')
+            used=$($SQUEUE -h -t R -q "$q" -o %C 2>/dev/null | awk '{s += $1} END {print s + 0}')
+            if [ -n "$cap" ] && [ $((used + 1)) -gt "$cap" ]; then
+                log "fallback: $q is full ($used/$cap CPUs)"
+                continue
+            fi
+            jid=$(/opt/slurm/bin/sbatch --parsable --export=NIL -p hpg-default -A "$a" --qos="$q" -c 1 --mem=8G \
+                  -t 00:20:00 -J librarian-fallback -o "$LOGDIR/librarian-fallback.log" --open-mode=append \
+                  --wrap "/home/p.chang/librarian/scron_env.sh '~/librarian/run.sh'" 2>>"$LOGFILE")
+            log "no run.sh finished in $FALLBACK_MIN min: submitted fallback run ${jid:-FAILED} in $q ($used/${cap:-?} CPUs in use)"
+            break
+        done
     fi
 fi
 
