@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HiPerGator Usage Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-secondary: #f5f5f5;
+  --text: #1a1a1a;
+  --text-secondary: #555;
+  --border: #ddd;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --tab-bg: #e5e7eb;
+  --tab-active: #2563eb;
+  --tab-active-text: #fff;
+  --table-stripe: #f9fafb;
+  --plot-bg: #ffffff;
+  --plot-grid: #e5e7eb;
+  --plot-text: #1a1a1a;
+}
+[data-theme="dark"] {
+  --bg: #1a1a2e;
+  --bg-secondary: #16213e;
+  --text: #e0e0e0;
+  --text-secondary: #aaa;
+  --border: #333;
+  --accent: #4f8cff;
+  --accent-hover: #3b6fcc;
+  --tab-bg: #2a2a4a;
+  --tab-active: #4f8cff;
+  --tab-active-text: #fff;
+  --table-stripe: #1e1e3a;
+  --plot-bg: #1a1a2e;
+  --plot-grid: #333;
+  --plot-text: #e0e0e0;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  transition: background 0.3s, color 0.3s;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.header h1 { font-size: 1.4rem; }
+.header-right { display: flex; gap: 12px; align-items: center; }
+.last-updated { font-size: 0.85rem; color: var(--text-secondary); }
+.stale-banner {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid #fab219;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.stale-banner[hidden] { display: none; }
+.stale-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fab219;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+}
+.tab.stale::after { content: " \26A0"; }
+.dark-toggle {
+  background: var(--tab-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 12px 24px;
+  background: var(--bg-secondary);
+}
+.tab {
+  padding: 8px 20px;
+  border: none;
+  background: var(--tab-bg);
+  color: var(--text);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.tab.active {
+  background: var(--tab-active);
+  color: var(--tab-active-text);
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.controls label { font-size: 0.85rem; font-weight: 600; margin-right: 4px; }
+.range-btn, .wrange-btn, .wscope-btn, .wtype-btn {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.range-btn.active, .wrange-btn.active, .wscope-btn.active, .wtype-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.date-input {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+.date-input::-webkit-calendar-picker-indicator {
+  filter: var(--cal-filter, none);
+}
+[data-theme="dark"] { --cal-filter: invert(0.8); }
+.date-apply {
+  padding: 5px 14px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.date-reset {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.mode-toggle {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.mode-toggle.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.mode-toggle:disabled { opacity: 0.35; cursor: default; }
+.snap-res { display: inline-flex; gap: 6px; align-items: center; }
+.snap-res[hidden] { display: none; }
+.res-status { font-size: 0.8rem; color: var(--text-secondary); }
+.separator {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px 24px;
+}
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+}
+.chart-container {
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.chart-box { width: 100%; height: 380px; }
+.table-section {
+  padding: 12px 24px 24px;
+}
+.table-section h2 {
+  font-size: 1.1rem;
+  margin-bottom: 8px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+th, td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+th { font-weight: 600; background: var(--bg-secondary); }
+tr:nth-child(even) { background: var(--table-stripe); }
+.monthly-head { padding-bottom: 0; }
+#total-table tr.total-row td { font-weight: 600; border-top: 2px solid var(--border); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+#total-table tr.total-row td:first-child { padding-left: 30px; }
+.monthly-note { font-size: 0.8rem; color: var(--text-secondary); }
+.storage-grid { grid-template-columns: 1fr; }
+.storage-headline { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; font-size: 0.95rem; }
+#storage-table td:nth-child(n+3), #storage-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+#storage-table tr.sub-row td { color: var(--text-secondary); }
+#weather-now td:nth-child(n+2), #weather-now th:nth-child(n+2),
+#weather-size td:nth-child(n+2), #weather-size th:nth-child(n+2),
+#weather-ours td:nth-child(n+5), #weather-ours th:nth-child(n+5) { text-align: right; font-variant-numeric: tabular-nums; }
+#weather-section .sub { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+#weather-section .controls { padding: 4px 24px 0; }
+#weather-section .weather-scope { padding: 6px 0 8px; }
+#weather-section .wtype-label { margin-left: 18px; }
+.h-note { font-size: 0.8rem; font-weight: normal; color: var(--text-secondary); }
+.weather-h3 { font-size: 0.95rem; margin: 14px 0 6px; }
+.user-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px;
+            font-size: 0.72rem; color: var(--text-secondary); cursor: help; white-space: nowrap; }
+.real-name { display: block; margin-left: 18px; font-size: 0.75rem; color: var(--text-secondary); }
+#storage-more { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 4px;
+                background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: 0.8rem; }
+#storage-unread-section h3 { font-size: 0.95rem; margin: 18px 0 4px; }
+#storage-unread-table td:nth-child(n+3), #storage-unread-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+#monthly-table td:not(:first-child), #monthly-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.status-bar {
+  padding: 4px 24px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>HiPerGator Usage Dashboard</h1>
+  <div class="header-right">
+    <span class="last-updated" id="last-updated"></span>
+    <button class="dark-toggle" id="dark-toggle">Dark Mode</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="avery">avery</button>
+  <button class="tab" data-tab="avery-b">avery-b</button>
+  <button class="tab" data-tab="p.chang">p.chang</button>
+  <button class="tab" data-tab="p.chang-b">p.chang-b</button>
+  <button class="tab" data-tab="cmsdata">cmsdata</button>
+  <button class="tab" data-tab="cmsdata-b">cmsdata-b</button>
+  <button class="tab" data-tab="gpu-weather">GPU weather</button>
+</div>
+<div class="stale-banner" id="stale-banner" role="status" hidden></div>
+
+<div id="qos-section">
+  <div class="controls">
+    <label>Time Range:</label>
+    <button class="range-btn" data-hours="6">6h</button>
+    <button class="range-btn" data-hours="12">12h</button>
+    <button class="range-btn" data-hours="24">24h</button>
+    <button class="range-btn" data-hours="72">3d</button>
+    <button class="range-btn" data-hours="168">7d</button>
+    <button class="range-btn" data-hours="336">14d</button>
+    <button class="range-btn active" data-hours="720">30d</button>
+    <div class="separator"></div>
+    <label>From:</label>
+    <input type="datetime-local" class="date-input" id="date-start">
+    <label>To:</label>
+    <input type="datetime-local" class="date-input" id="date-end">
+    <button class="date-apply" id="date-apply">Apply</button>
+    <button class="date-reset" id="date-reset">Reset</button>
+    <div class="separator"></div>
+    <label>Timezone:</label>
+    <select class="date-input" id="tz-select">
+      <option value="local">Local (browser)</option>
+      <option value="America/New_York">US Eastern</option>
+      <option value="America/Chicago">US Central</option>
+      <option value="America/Denver">US Mountain</option>
+      <option value="America/Los_Angeles">US Pacific</option>
+      <option value="UTC">UTC</option>
+      <option value="Europe/London">London</option>
+      <option value="Europe/Paris">Paris/Berlin</option>
+      <option value="Asia/Shanghai">China</option>
+      <option value="Asia/Tokyo">Tokyo</option>
+    </select>
+    <div class="separator"></div>
+    <label>Mode:</label>
+    <button class="mode-toggle active" id="mode-averaged" title="Resources are averaged over fixed 1-hour bins. Covers the full 30-day window.">Averaged</button>
+    <button class="mode-toggle" id="mode-snapshot" title="Instantaneous resource usage (running or queued) sampled on a fixed grid: every 10 min over 30 days by default. Finer sampling loads on demand.">Snapshot</button>
+    <span class="snap-res" id="snap-res" hidden>
+      <label>every</label>
+      <button class="mode-toggle res-btn" data-res="600" title="Default: last 30 days, included in the main data, fastest to load and draw.">10 min</button>
+      <button class="mode-toggle res-btn" data-res="300" title="Last 30 days. Downloads a separate file the first time, and redraws take about twice as long.">5 min</button>
+      <button class="mode-toggle res-btn" data-res="60" title="Last 7 days only. Downloads a separate file the first time, and redraws are the slowest.">1 min</button>
+      <span class="res-status" id="snap-res-status" role="status"></span>
+    </span>
+    <div class="separator"></div>
+    <label>Show:</label>
+    <button class="mode-toggle active" id="view-running" title="Resources used by running jobs.">Running</button>
+    <button class="mode-toggle" id="view-pending" title="Resources requested by jobs waiting in the queue, from when they became eligible (dependency / --begin waits excluded) until they start. Snapshot mode samples the queue at the chosen resolution.">Pending</button>
+    <div class="separator"></div>
+    <label>GPUs by:</label>
+    <button class="mode-toggle active" id="gpu-by-user" title="Stack the GPU charts by user.">User</button>
+    <button class="mode-toggle" id="gpu-by-type" title="Stack the GPU charts by GPU model: L4, B200, Other (e.g. RTX Pro 6000). Type is the allocated GPU, else the requested type, else the partition's GPU.">Type</button>
+  </div>
+  <div class="grid">
+    <div class="chart-container"><div id="chart-NCPUS" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-NGPUS" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-MEMORY" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-NJOBS" class="chart-box"></div></div>
+  </div>
+  <div id="gpu-type-section" style="display:none">
+    <div class="table-section monthly-head">
+      <h2 id="gpu-type-title">GPUs by Type</h2>
+      <p class="monthly-note">One chart per GPU model, stacked by user (L4 and B200 always shown; Other when used). Type = allocated GPU, else the requested type, else the partition's GPU. No limit line: the QoS GPU limit covers all types together.</p>
+    </div>
+    <div class="grid">
+      <div class="chart-container"><div id="chart-GPU-L4" class="chart-box"></div></div>
+      <div class="chart-container"><div id="chart-GPU-B200" class="chart-box"></div></div>
+      <div class="chart-container"><div id="chart-GPU-Other" class="chart-box"></div></div>
+    </div>
+  </div>
+  <div id="monthly-section" style="display:none">
+    <div class="table-section monthly-head">
+      <h2 id="monthly-title">Monthly GPU Usage</h2>
+      <p class="monthly-note">Permanent monthly log from <code>gpu_monthly.py</code> (Slurm purges job records after ~6 months). * = partial month.</p>
+    </div>
+    <div class="grid">
+      <div class="chart-container"><div id="chart-monthly-gpuh" class="chart-box"></div></div>
+      <div class="chart-container"><div id="chart-monthly-limit" class="chart-box"></div></div>
+    </div>
+    <div class="table-section">
+      <table id="monthly-table">
+        <thead><tr><th>Month</th><th>GPU-hours</th><th>Avg GPUs in use</th><th>% of limit</th><th>Peak GPUs</th><th>Hours at limit</th><th>Queued GPU-hours</th><th>GPU users</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div id="storage-section" style="display:none">
+    <div class="table-section monthly-head">
+      <h2 id="storage-title">Storage</h2>
+      <p class="storage-headline" id="storage-headline"></p>
+      <p class="monthly-note" id="storage-note"></p>
+    </div>
+    <div class="grid storage-grid">
+      <div class="chart-container"><div id="chart-storage" class="chart-box"></div></div>
+    </div>
+    <div class="table-section">
+      <table id="storage-table">
+        <thead><tr><th>#</th><th>User</th><th>Size (TB)</th><th>Share</th><th>Files</th>
+          <th title="Size of this user's files not modified in over a year">Untouched 1 yr+ (TB)</th>
+          <th title="Most recent modification time of any file this user owns here">Newest file</th>
+          <th title="Most recent Slurm job submission, any account (Slurm keeps ~6 months)">Last Slurm job</th>
+          <th>1-day change (TB)</th><th>7-day change (TB)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button id="storage-more" type="button" style="display:none"></button>
+      <div id="storage-unread-section">
+        <h3 id="storage-unread-title">Not counted</h3>
+        <p class="monthly-note" id="storage-unread-note"></p>
+        <table id="storage-unread-table">
+          <thead><tr><th>User</th><th>Folders the scan can't open</th><th>Counted above (TB)</th><th>Last Slurm job</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="table-section">
+    <h2>Current User Usage (Last Time Bin)</h2>
+    <table id="user-table">
+      <thead><tr><th>User</th><th>CPUs</th><th>GPUs</th><th>Memory (GB)</th><th>Jobs</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="table-section" id="pending-section" style="display:none">
+    <h2>Pending Jobs Now (live from squeue)</h2>
+    <table id="pending-table">
+      <thead><tr><th>User</th><th>Jobs</th><th>CPUs</th><th>GPUs</th><th>Memory (GB)</th><th>Why waiting</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="monthly-note">QOSGrp* (e.g. QOSGrpCpuLimit, QOSGrpGRES for GPUs) = held back by this QoS's group limit. Priority / Resources = waiting for the cluster. Dependency / BeginTime = not eligible yet; these are listed here but left out of the Pending charts.</p>
+  </div>
+  <div class="table-section">
+    <h2 id="total-title">Total Usage Per User (Visible Range, CPU-hours)</h2>
+    <table id="total-table">
+      <thead><tr id="total-head"><th>User</th><th>CPU-hours</th><th>GPU-hours</th><th>Memory-GB-hours</th><th>Job-hours</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="weather-section" hidden>
+  <div class="table-section monthly-head">
+    <h2 id="weather-title">GPU weather: all of HiPerGator</h2>
+    <div class="controls weather-scope">
+      <label>Show:</label>
+      <button class="wscope-btn active" data-scope="all">All of HiPerGator</button>
+      <button class="wscope-btn" data-scope="ours">Our QoS</button>
+    </div>
+    <p class="monthly-note" id="weather-note"></p>
+  </div>
+  <div class="table-section">
+    <h3 class="weather-h3">Right now</h3>
+    <table id="weather-now">
+      <thead></thead>
+      <tbody></tbody>
+    </table>
+    <h3 class="weather-h3">Wait to start by job size, last 7 days (median / 90%)</h3>
+    <table id="weather-size">
+      <thead><tr><th>GPU</th><th>1 GPU</th><th>2&ndash;7 GPUs</th><th>8+ GPUs (whole node)</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="controls">
+    <label>Time Range:</label>
+    <button class="wrange-btn" data-hours="24">24h</button>
+    <button class="wrange-btn" data-hours="72">3d</button>
+    <button class="wrange-btn active" data-hours="168">7d</button>
+    <button class="wrange-btn" data-hours="720">30d</button>
+    <label class="wtype-label">Wait chart:</label>
+    <button class="wtype-btn" data-type="L4">L4</button>
+    <button class="wtype-btn" data-type="B200">B200</button>
+    <button class="wtype-btn" data-type="RTX Pro 6000">RTX Pro 6000</button>
+  </div>
+  <div class="grid">
+    <div class="chart-container"><div id="chart-w-wait" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-used" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-pending" class="chart-box"></div></div>
+    <div class="chart-container"><div id="chart-w-started" class="chart-box"></div></div>
+  </div>
+  <div class="table-section">
+    <h2>Our GPU jobs: submit &rarr; start &rarr; end <span class="h-note">(our QoS in both views)</span></h2>
+    <p class="monthly-note" id="weather-ours-note"></p>
+    <table id="weather-ours">
+      <thead><tr><th>Job</th><th>User</th><th>GPU</th><th>State</th><th>GPUs</th><th>Submitted</th><th>Started</th><th>Waited</th><th>Ended</th><th>Ran</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button class="range-btn" id="weather-more" hidden></button>
+  </div>
+</div>
+
+<div class="status-bar" id="status-bar">Loading...</div>
+
+<script>
+(function() {
+  const DATA_FILES = {
+    'avery': 'data_avery.json',
+    'avery-b': 'data_avery-b.json',
+    'p.chang': 'data_p.chang.json',
+    'p.chang-b': 'data_p.chang-b.json',
+    'cmsdata': 'data_cmsdata.json',
+    'cmsdata-b': 'data_cmsdata-b.json',
+  };
+  // Daily per-user storage scans (storage.py), shown on the tabs of the group that owns the space.
+  const STORAGE_FILES = { 'avery': 'storage/avery.json', 'avery-b': 'storage/avery.json' };
+  let storageCache = {};
+  let storageShowAll = false;
+  // Cluster-wide GPU queue conditions (gpu_weather.py), its own tab.
+  const WEATHER_TAB = 'gpu-weather', WEATHER_FILE = 'gpu_weather.json';
+  const WEATHER_TYPES = ['L4', 'B200', 'RTX Pro 6000'];
+  let weatherHours = 168;
+  let weatherShowAll = false;
+  let weatherScope = localStorage.getItem('weatherScope') === 'ours' ? 'ours' : 'all';
+  let weatherWaitType = localStorage.getItem('weatherWaitType') || 'B200';
+  const WEATHER_ROWS = 20;
+  const REFRESH_MS = 5 * 60 * 1000;
+  const STALE_MS = 45 * 60 * 1000;  // data refreshes every 10 min
+  const OBS_KEYS = ['NCPUS', 'NGPUS', 'MEMORY', 'NJOBS'];
+
+  let currentTab = 'avery';
+  let currentHours = 720;
+  let customStart = null;
+  let customEnd = null;
+  let cache = {};
+  let monthly = null;
+  let snapshotMode = localStorage.getItem('snapshotMode') === 'true';
+  let pendingView = localStorage.getItem('pendingView') === 'true';
+  let gpuByType = localStorage.getItem('gpuByType') === 'true';
+  const GPU_TYPES = ['L4', 'B200', 'Other'];  // stack order, bottom to top
+  const ALWAYS_SHOWN_GPU_TYPES = ['L4', 'B200'];  // panels kept even when empty
+  let darkMode = localStorage.getItem('darkMode') === 'true';
+  let currentTZ = localStorage.getItem('displayTZ') || 'local';
+
+  if (darkMode) document.documentElement.setAttribute('data-theme', 'dark');
+
+  // Elements
+  const tabs = document.querySelectorAll('.tab');
+  const rangeBtns = document.querySelectorAll('.range-btn');
+  const darkToggle = document.getElementById('dark-toggle');
+  const lastUpdatedEl = document.getElementById('last-updated');
+  const statusBar = document.getElementById('status-bar');
+
+  // Tab switching
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    currentTab = t.dataset.tab;
+    renderQoS();
+  }));
+
+  // Time range preset buttons
+  rangeBtns.forEach(b => b.addEventListener('click', () => {
+    rangeBtns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    currentHours = parseInt(b.dataset.hours);
+    customStart = null;
+    customEnd = null;
+    document.getElementById('date-start').value = '';
+    document.getElementById('date-end').value = '';
+    renderQoS();
+  }));
+
+  // Custom date range
+  document.getElementById('date-apply').addEventListener('click', () => {
+    const startVal = document.getElementById('date-start').value;
+    const endVal = document.getElementById('date-end').value;
+    if (!startVal && !endVal) return;
+    customStart = startVal ? new Date(startVal) : null;
+    customEnd = endVal ? new Date(endVal) : null;
+    rangeBtns.forEach(x => x.classList.remove('active'));
+    renderQoS();
+  });
+
+  document.getElementById('date-reset').addEventListener('click', () => {
+    customStart = null;
+    customEnd = null;
+    document.getElementById('date-start').value = '';
+    document.getElementById('date-end').value = '';
+    rangeBtns.forEach(x => x.classList.remove('active'));
+    document.querySelector('.range-btn[data-hours="720"]').classList.add('active');
+    currentHours = 720;
+    renderQoS();
+  });
+
+  // Snapshot / Averaged toggle
+  const modeAvgBtn = document.getElementById('mode-averaged');
+  const modeSnapBtn = document.getElementById('mode-snapshot');
+
+  // Snapshot resolution. The 10-min series (30 days) is in data_<qos>.json;
+  // finer ones are in separate files (metadata.snapshot_tiers) fetched only when
+  // picked, so the first view stays fast. Not remembered across page loads.
+  const DEFAULT_SNAP_RES = 600;
+  let snapRes = DEFAULT_SNAP_RES;
+  let snapCache = {};            // snapCache[tab][res] = fetched tier data
+  const snapLoading = new Set(); // 'tab|res' fetches in flight
+  const resGroup = document.getElementById('snap-res');
+  const resBtns = document.querySelectorAll('.res-btn');
+  const resStatus = document.getElementById('snap-res-status');
+  const resLabel = res => res >= 60 ? (res / 60) + '-min' : res + '-s';
+
+  function tierFor(data, res) {
+    return ((data && data.metadata && data.metadata.snapshot_tiers) || []).find(t => t.res === res);
+  }
+
+  // Hours the selected snapshot resolution covers (older files: 7 days).
+  function snapMaxHours() {
+    const t = tierFor(cache[currentTab], snapRes);
+    return t ? t.days * 24 : 168;
+  }
+
+  // The object holding the selected resolution's snapshot series: the main
+  // data for the default tier, else the fetched tier file. While that file
+  // loads, the default series is shown and this re-renders once it arrives.
+  function snapshotData(data) {
+    const tier = tierFor(data, snapRes);
+    if (!tier || !tier.file) return data;
+    const hit = snapCache[currentTab] && snapCache[currentTab][snapRes];
+    if (hit) return hit;
+    loadSnapTier(currentTab, tier);
+    return data;
+  }
+
+  async function loadSnapTier(tab, tier) {
+    const key = tab + '|' + tier.res;
+    if (snapLoading.has(key)) return;
+    snapLoading.add(key);
+    resStatus.textContent = 'Loading ' + resLabel(tier.res) + ' data…';
+    try {
+      const d = await fetchJSON(tier.file);
+      (snapCache[tab] = snapCache[tab] || {})[tier.res] = d;
+      resStatus.textContent = '';
+      if (tab === currentTab && snapshotMode && snapRes === tier.res) await renderWithStatus('Drawing…');
+    } catch (e) {
+      console.error(e);
+      resStatus.textContent = 'Could not load ' + resLabel(tier.res) + ' data; showing 10-min.';
+    } finally {
+      snapLoading.delete(key);
+    }
+  }
+
+  // Redraws can take a second or more with fine data: say so, and let the
+  // browser paint the message before the (synchronous) redraw starts.
+  async function renderWithStatus(msg) {
+    resStatus.textContent = msg;
+    await new Promise(r => setTimeout(r, 30));
+    renderQoS();
+    if (resStatus.textContent === msg) resStatus.textContent = '';
+  }
+
+  // Keep the time range inside what the selected snapshot resolution covers.
+  function clampToSnapshotWindow() {
+    const maxH = snapMaxHours();
+    if (currentHours <= maxH && !((customStart || customEnd) && maxH < 720)) return;
+    currentHours = Math.min(currentHours, maxH);
+    customStart = null;
+    customEnd = null;
+    document.getElementById('date-start').value = '';
+    document.getElementById('date-end').value = '';
+    rangeBtns.forEach(x => x.classList.toggle('active', parseInt(x.dataset.hours) === currentHours));
+  }
+
+  function updateModeButtons() {
+    modeSnapBtn.classList.toggle('active', snapshotMode);
+    modeAvgBtn.classList.toggle('active', !snapshotMode);
+    resGroup.hidden = !snapshotMode;
+    resBtns.forEach(b => {
+      const res = parseInt(b.dataset.res);
+      b.classList.toggle('active', res === snapRes);
+      b.disabled = !tierFor(cache[currentTab], res);
+    });
+    // Disable range buttons beyond the window the snapshot resolution covers
+    const maxH = snapshotMode ? snapMaxHours() : Infinity;
+    rangeBtns.forEach(b => {
+      const off = parseInt(b.dataset.hours) > maxH;
+      b.disabled = off;
+      b.style.opacity = off ? '0.35' : '';
+      b.style.pointerEvents = off ? 'none' : '';
+      if (off) b.classList.remove('active');
+    });
+    // Custom dates need the full 30 days
+    const noCustom = snapshotMode && maxH < 720;
+    document.getElementById('date-start').disabled = noCustom;
+    document.getElementById('date-end').disabled = noCustom;
+    document.getElementById('date-apply').disabled = noCustom;
+    document.getElementById('date-apply').style.opacity = noCustom ? '0.35' : '';
+  }
+  updateModeButtons();
+
+  modeAvgBtn.addEventListener('click', () => {
+    snapshotMode = false;
+    localStorage.setItem('snapshotMode', 'false');
+    updateModeButtons();
+    renderQoS();
+  });
+
+  modeSnapBtn.addEventListener('click', () => {
+    snapshotMode = true;
+    localStorage.setItem('snapshotMode', 'true');
+    clampToSnapshotWindow();
+    updateModeButtons();
+    renderWithStatus('Drawing…');
+  });
+
+  resBtns.forEach(b => b.addEventListener('click', () => {
+    snapRes = parseInt(b.dataset.res);
+    clampToSnapshotWindow();
+    updateModeButtons();
+    renderWithStatus('Drawing…');
+  }));
+
+  // Running / Pending view toggle
+  const viewRunBtn = document.getElementById('view-running');
+  const viewPendBtn = document.getElementById('view-pending');
+  function updateViewButtons() {
+    viewPendBtn.classList.toggle('active', pendingView);
+    viewRunBtn.classList.toggle('active', !pendingView);
+  }
+  updateViewButtons();
+  [[viewRunBtn, false], [viewPendBtn, true]].forEach(([btn, val]) => btn.addEventListener('click', () => {
+    pendingView = val;
+    localStorage.setItem('pendingView', String(val));
+    updateViewButtons();
+    renderQoS();
+  }));
+
+  // GPUs by user / by type toggle
+  const gpuUserBtn = document.getElementById('gpu-by-user');
+  const gpuTypeBtn = document.getElementById('gpu-by-type');
+  function updateGpuButtons() {
+    gpuTypeBtn.classList.toggle('active', gpuByType);
+    gpuUserBtn.classList.toggle('active', !gpuByType);
+  }
+  updateGpuButtons();
+  [[gpuUserBtn, false], [gpuTypeBtn, true]].forEach(([btn, val]) => btn.addEventListener('click', () => {
+    gpuByType = val;
+    localStorage.setItem('gpuByType', String(val));
+    updateGpuButtons();
+    renderQoS();
+  }));
+
+  // Fixed color per GPU type, shared by the time series and monthly charts.
+  function gpuTypeColor(type) {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    if (type === 'L4') return series[0];
+    if (type === 'B200') return series[1];
+    return dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+  }
+
+  // Sum a per-user series over users, for indices [startIdx, endIdx).
+  function sumUsers(perUser, startIdx, endIdx) {
+    const out = new Array(endIdx - startIdx).fill(0);
+    Object.values(perUser || {}).forEach(arr => {
+      for (let i = startIdx; i < endIdx; i++) out[i - startIdx] += arr[i] || 0;
+    });
+    return out;
+  }
+
+  // Timezone selector
+  const tzSelect = document.getElementById('tz-select');
+  tzSelect.value = currentTZ;
+  // Cache one formatter per timezone (formatting every timestamp is hot)
+  const tzFormatters = {};
+  function getTZFormatter(tz) {
+    if (!tzFormatters[tz]) {
+      const opts = {
+        hour12: false,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      };
+      if (tz !== 'local') opts.timeZone = tz;
+      tzFormatters[tz] = new Intl.DateTimeFormat('en-CA', opts);
+    }
+    return tzFormatters[tz];
+  }
+  // Convert an array of absolute ISO timestamps into naive wall-clock strings
+  // in the selected timezone, which Plotly plots literally (no further shifting).
+  function toZonedTimes(times) {
+    if (!times) return times;
+    const fmt = getTZFormatter(currentTZ);
+    return times.map(t => {
+      const parts = fmt.formatToParts(new Date(t));
+      const o = {};
+      parts.forEach(p => { o[p.type] = p.value; });
+      const hour = o.hour === '24' ? '00' : o.hour;
+      return o.year + '-' + o.month + '-' + o.day + 'T' + hour + ':' + o.minute + ':' + o.second;
+    });
+  }
+
+  tzSelect.addEventListener('change', () => {
+    currentTZ = tzSelect.value;
+    localStorage.setItem('displayTZ', currentTZ);
+    renderQoS();
+  });
+
+  // Dark mode
+  darkToggle.addEventListener('click', () => {
+    darkMode = !darkMode;
+    localStorage.setItem('darkMode', darkMode);
+    if (darkMode) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    darkToggle.textContent = darkMode ? 'Light Mode' : 'Dark Mode';
+    if (currentTab === 'drain') renderDrain();
+    else renderQoS();
+  });
+  darkToggle.textContent = darkMode ? 'Light Mode' : 'Dark Mode';
+
+  function getPlotColors() {
+    return {
+      bg: getComputedStyle(document.documentElement).getPropertyValue('--plot-bg').trim(),
+      grid: getComputedStyle(document.documentElement).getPropertyValue('--plot-grid').trim(),
+      text: getComputedStyle(document.documentElement).getPropertyValue('--plot-text').trim(),
+      muted: getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim(),
+    };
+  }
+
+  async function fetchJSON(url) {
+    const resp = await fetch(url + '?t=' + Date.now());
+    if (!resp.ok) throw new Error('Failed to fetch ' + url + ': ' + resp.status);
+    return resp.json();
+  }
+
+  async function fetchCSV(url) {
+    const resp = await fetch(url + '?t=' + Date.now());
+    if (!resp.ok) throw new Error('Failed to fetch ' + url + ': ' + resp.status);
+    // Python's csv module ends lines with \r\n: split on either, or the last column's
+    // name (and value) keep a trailing \r.
+    const [header, ...lines] = (await resp.text()).trim().split(/\r?\n/);
+    const cols = header.split(',');
+    return lines.map(l => {
+      const vals = l.split(',');
+      return Object.fromEntries(cols.map((c, i) => [c, vals[i]]));
+    });
+  }
+
+  async function loadData() {
+    try {
+      const keys = Object.keys(DATA_FILES);
+      // Tolerate a missing/not-yet-deployed file: that tab just stays empty
+      // instead of blanking the whole dashboard.
+      const results = await Promise.all(keys.map(k =>
+        fetchJSON(DATA_FILES[k]).catch(e => { console.error(e); return null; })
+      ));
+      keys.forEach((k, i) => { if (results[i]) cache[k] = results[i]; });
+      // Finer snapshot files are refreshed too: the one on screen now (keeping
+      // the old copy if the fetch fails, so the chart doesn't fall back to
+      // 10-min), the rest dropped and refetched when next shown.
+      const oldSnap = snapCache;
+      snapCache = {};
+      const tier = snapshotMode && tierFor(cache[currentTab], snapRes);
+      if (tier && tier.file && oldSnap[currentTab] && oldSnap[currentTab][snapRes]) {
+        const d = await fetchJSON(tier.file).catch(e => { console.error(e); return oldSnap[currentTab][snapRes]; });
+        snapCache[currentTab] = { [snapRes]: d };
+      }
+      const sFiles = [...new Set(Object.values(STORAGE_FILES))];
+      const sData = await Promise.all(sFiles.map(f => fetchJSON(f).catch(e => { console.error(e); return null; })));
+      sFiles.forEach((f, i) => { if (sData[i]) storageCache[f] = sData[i]; });
+      const [summary, byUser] = await Promise.all([
+        fetchCSV('gpu_usage/gpu_monthly.csv'),
+        fetchCSV('gpu_usage/gpu_monthly_by_user.csv'),
+      ]).catch(e => { console.error(e); return [null, null]; });
+      if (summary && byUser) monthly = { summary, byUser };
+      const w = await fetchJSON(WEATHER_FILE).catch(e => { console.error(e); return null; });
+      if (w) cache[WEATHER_TAB] = w;
+      statusBar.textContent = 'Data loaded at ' + new Date().toLocaleTimeString();
+      const meta = cache[currentTab] && cache[currentTab].metadata;
+      if (meta && meta.last_updated) {
+        lastUpdatedEl.textContent = 'Updated: ' + meta.last_updated;
+      }
+    } catch (e) {
+      statusBar.textContent = 'Error loading data: ' + e.message;
+      console.error(e);
+    }
+  }
+
+  function filterByRange(times) {
+    let startIdx = 0;
+    let endIdx = times.length;
+
+    if (customStart || customEnd) {
+      const s = customStart || new Date(0);
+      const e = customEnd || new Date(8640000000000000);
+      for (let i = 0; i < times.length; i++) {
+        if (new Date(times[i]) >= s) { startIdx = i; break; }
+      }
+      for (let i = times.length - 1; i >= startIdx; i--) {
+        if (new Date(times[i]) <= e) { endIdx = i + 1; break; }
+      }
+    } else {
+      const cutoff = new Date(Date.now() - currentHours * 3600 * 1000);
+      for (let i = 0; i < times.length; i++) {
+        if (new Date(times[i]) >= cutoff) { startIdx = i; break; }
+      }
+    }
+    return { startIdx, endIdx };
+  }
+
+  function dataAgeMs(data) {
+    const t = data && data.metadata && Date.parse(data.metadata.last_updated);
+    return t ? Date.now() - t : 0;
+  }
+
+  function fmtAge(ms) {
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60;
+    return h >= 24 ? Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? h + ' h ' + m + ' min' : m + ' min';
+  }
+
+  // Warn when a QoS's data stopped updating (the collector failed for it), so
+  // stale charts never pass for current ones. Tabs with stale data get a mark.
+  function updateStale() {
+    tabs.forEach(t => {
+      const stale = dataAgeMs(cache[t.dataset.tab]) > STALE_MS;
+      t.classList.toggle('stale', stale);
+      t.title = stale ? 'Data for this QoS is stale' : '';
+    });
+    const banner = document.getElementById('stale-banner');
+    const data = cache[currentTab];
+    const age = dataAgeMs(data);
+    banner.hidden = !(age > STALE_MS);
+    if (banner.hidden) return;
+    const when = new Date(Date.parse(data.metadata.last_updated)).toLocaleString();
+    banner.innerHTML = '<span class="stale-icon" aria-hidden="true">!</span><span><strong>Stale data:</strong> ' +
+      currentTab + ' was last updated ' + when + ' (' + fmtAge(age) + ' ago). ' +
+      'Collection is failing for this tab, so the charts stop at that time.</span>';
+  }
+
+  function renderQoS() {
+    const weather = currentTab === WEATHER_TAB;
+    document.getElementById('qos-section').hidden = weather;
+    document.getElementById('weather-section').hidden = !weather;
+    if (weather) { renderWeather(); return; }
+    const data = cache[currentTab];
+    if (!data) return;
+
+    if (data.metadata && data.metadata.last_updated) {
+      lastUpdatedEl.textContent = 'Updated: ' + data.metadata.last_updated;
+    }
+    updateStale();
+
+    const colors = getPlotColors();
+    // Pending view falls back to running if this JSON predates pending data.
+    const pend = pendingView && !!data.observables_pending;
+    updateModeButtons();
+    const snap = snapshotMode ? snapshotData(data) : data;
+    // Running and pending share one grid (older files had separate pending times).
+    const snapTimes = (pend && snap.time_idxs_snapshot_pending) || snap.time_idxs_snapshot;
+    const snapObs = pend ? snap.observables_snapshot_pending : snap.observables_snapshot;
+    const useSnapshot = !!(snapshotMode && snapTimes && snapObs);
+    const times = useSnapshot ? snapTimes : data.time_idxs;
+    const obsSource = useSnapshot ? snapObs : (pend ? data.observables_pending : data.observables);
+    // The "current usage" table always shows running jobs.
+    const runObsSource = (snapshotMode && data.observables_snapshot) ? data.observables_snapshot : data.observables;
+    const { startIdx, endIdx } = filterByRange(times);
+    // Filtering uses absolute times; display uses timezone-converted wall-clock.
+    const filteredTimes = toZonedTimes(times.slice(startIdx, endIdx));
+
+    const shownRes = snap.metadata && snap.metadata.snapshot_resolution_seconds;
+    const modeLabel = useSnapshot ? 'snapshot' + (shownRes ? ', every ' + (shownRes / 60) + ' min' : '') : 'averaged';
+    OBS_KEYS.forEach(obsKey => {
+      const obsData = obsSource[obsKey];
+      if (!obsData) return;
+
+      // GPU chart "by type": one stacked series per GPU model, summed over users.
+      const byType = obsKey === 'NGPUS' && gpuByType && !!data.gpu_types;
+      const typeTraces = !byType ? null : GPU_TYPES.map(type => {
+        const vals = sumUsers(obsSource[data.gpu_types[type]], startIdx, endIdx);
+        if (!vals.some(v => v > 0)) return null;
+        const color = gpuTypeColor(type);
+        return {
+          x: filteredTimes,
+          y: vals.map(v => v > 0 ? v : null),
+          name: type,
+          type: 'scatter',
+          mode: 'none',
+          stackgroup: 'one',
+          fillcolor: color,
+          line: { width: 0, color: color, shape: useSnapshot ? 'hv' : 'linear' },
+          hovertemplate: '%{y:.1f}<extra>' + type + '</extra>',
+        };
+      }).filter(Boolean);
+
+      const traces = byType ? typeTraces : userTraces(data, obsData, startIdx, endIdx, filteredTimes, useSnapshot);
+      // The limit applies to running jobs; it steps where an admin changed it.
+      const threshold = pend ? 0 : limitSegments(data, obsKey, times[startIdx], times[endIdx - 1]);
+      const niceName = data.nice_names[obsKey] || obsKey;
+      const title = (pend ? 'Pending ' : '') + niceName + (byType ? ' by type' : '') + ' (' + currentTab + ', ' + modeLabel + ')';
+      const layout = chartLayout(colors, title, niceName, filteredTimes, threshold);
+      if (!traces.some(t => t.y.some(v => v > 0))) {
+        withEmptyState(layout, pend ? 'Nothing pending in this period' : 'No usage in this period', filteredTimes, colors);
+      }
+      Plotly.react('chart-' + obsKey, traces, layout, { responsive: true, displayModeBar: true });
+    });
+
+    // One chart per GPU model, stacked by user. On tabs whose QoS has GPUs, the
+    // L4 and B200 panels are always there (empty ones say so); "Other" and any
+    // type used on a no-GPU QoS appear only when used somewhere in this view's data.
+    const gpuQoS = !!data.gpu_types && data.thresholds && data.thresholds.NGPUS > 0;
+    let anyGpuType = false;
+    GPU_TYPES.forEach(type => {
+      const box = document.getElementById('chart-GPU-' + type);
+      const perUser = data.gpu_types ? obsSource[data.gpu_types[type]] : null;
+      const used = !!perUser && Object.values(perUser).some(arr => arr.some(v => v > 0));
+      const show = used || (gpuQoS && ALWAYS_SHOWN_GPU_TYPES.includes(type));
+      box.parentElement.style.display = show ? '' : 'none';
+      if (!show) return;
+      anyGpuType = true;
+      const yTitle = '# of ' + type + ' GPUs';
+      const title = (pend ? 'Pending ' : '') + yTitle + ' (' + currentTab + ', ' + modeLabel + ')';
+      const inRange = used && sumUsers(perUser, startIdx, endIdx).some(v => v > 0);
+      const layout = chartLayout(colors, title, yTitle, filteredTimes, 0);
+      if (!inRange) {
+        withEmptyState(layout, (pend ? 'No pending ' + type + ' requests' : 'No ' + type + ' GPU use') + ' in this period',
+                       filteredTimes, colors);
+      }
+      Plotly.react(box, inRange ? userTraces(data, perUser, startIdx, endIdx, filteredTimes, useSnapshot) : [],
+                   layout, { responsive: true, displayModeBar: true });
+    });
+    document.getElementById('gpu-type-section').style.display = anyGpuType ? '' : 'none';
+    document.getElementById('gpu-type-title').textContent = (pend ? 'Pending ' : '') + 'GPUs by Type (' + currentTab + ')';
+
+    renderUserTable(data, runObsSource);
+    renderPendingTable(data);
+    renderTotalTable(data, obsSource, times, startIdx, endIdx, useSnapshot, pend);
+    renderMonthly(colors);
+    renderStorage(colors);
+  }
+
+  // Stacked-area traces, one per user. Users stack in color-slot order (the
+  // order the palette is validated for), so every chart stacks and colors a
+  // user the same way. Users without a slot share the "Other" grey under one
+  // legend entry but keep their own name in the hover.
+  function userTraces(data, perUser, startIdx, endIdx, x, useSnapshot) {
+    const traces = usersBySlot(data).map(user => {
+      const vals = perUser[user];
+      if (!vals) return null;
+      const sliced = vals.slice(startIdx, endIdx);
+      if (!sliced.some(v => v > 0)) return null; // skip users with all zeros in range
+      const { color, other } = userColor(data, user);
+      return {
+        x: x,
+        // Zeros -> null so they are hidden from unified hover
+        y: sliced.map(v => v > 0 ? v : null),
+        name: user,
+        type: 'scatter',
+        mode: 'none',
+        stackgroup: 'one',
+        fillcolor: color,
+        // No surface-gap edge here: with dozens of thin hourly bands it would
+        // white out the small ones. The line color only feeds the hover swatch.
+        line: { width: 0, color: color, shape: useSnapshot ? 'hv' : 'linear' },
+        legendgroup: other ? 'other' : user,
+        hovertemplate: '%{y:.1f}<extra>' + user + '</extra>',
+        _other: other,
+      };
+    }).filter(Boolean);
+    const others = traces.filter(t => t._other);
+    others.forEach((t, i) => {
+      t.showlegend = i === 0;
+      if (i === 0) t.name = 'Other (' + others.length + ')';
+    });
+    return traces;
+  }
+
+  // Shared time-series layout; threshold > 0 adds the dashed limit line.
+  // threshold: a number (one line across the chart) or segments [{x0, x1, y}] from
+  // limitSegments(), drawn as a step where the QoS limit changed.
+  function chartLayout(colors, title, yTitle, x, threshold) {
+    const tzLabel = tzSelect.options[tzSelect.selectedIndex] ? tzSelect.options[tzSelect.selectedIndex].text : currentTZ;
+    const segs = Array.isArray(threshold) ? threshold.filter(s => s.y > 0)
+      : (threshold > 0 && x.length ? [{ x0: x[0], x1: x[x.length - 1], y: threshold }] : []);
+    const style = { color: 'red', dash: 'dash', width: 2 };
+    const shapes = segs.map(s => ({ type: 'line', x0: s.x0, x1: s.x1, y0: s.y, y1: s.y, line: style, layer: 'above' }));
+    segs.slice(1).forEach((s, i) => {   // the vertical jump where the limit changed
+      if (segs[i].x1 === s.x0) shapes.push({ type: 'line', x0: s.x0, x1: s.x0, y0: segs[i].y, y1: s.y, line: style, layer: 'above' });
+    });
+    return {
+      title: { text: title, font: { size: 14, color: colors.text } },
+      hovermode: 'x unified',
+      showlegend: true,
+      legend: { font: { size: 10, color: colors.text }, bgcolor: 'rgba(0,0,0,0)' },
+      margin: { l: 50, r: 20, t: 40, b: 50 },
+      paper_bgcolor: colors.bg,
+      plot_bgcolor: colors.bg,
+      xaxis: { gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: 'Time (' + tzLabel + ')', font: { size: 10, color: colors.text } } },
+      yaxis: { gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: yTitle, font: { color: colors.text } }, rangemode: 'tozero' },
+      shapes,
+      annotations: segs.map((s, i) => ({
+        x: s.x1, y: s.y, text: (i === segs.length - 1 ? 'Limit: ' : 'Limit was ') + s.y, showarrow: false,
+        font: { color: 'red', size: 10 }, xanchor: 'right', yanchor: 'bottom',
+      })),
+    };
+  }
+
+  // The QoS limit over [start, end] as chart segments, from threshold_steps (the
+  // limit at the window start, then each change; parse.py reads Slurm's change log).
+  // Older data files have only the current limit: one flat line.
+  function limitSegments(data, key, start, end) {
+    const steps = data.threshold_steps && data.threshold_steps[key];
+    if (!steps || !steps.length || !start || !end) return (data.thresholds || {})[key] || 0;
+    const t0 = Date.parse(start), t1 = Date.parse(end);
+    const raw = [];
+    steps.forEach(([t, v], i) => {
+      const a = Math.max(Date.parse(t), t0);
+      const b = i + 1 < steps.length ? Math.min(Date.parse(steps[i + 1][0]), t1) : t1;
+      if (b > a) raw.push([a, b, v]);
+    });
+    const z = toZonedTimes(raw.flatMap(([a, b]) => [new Date(a).toISOString(), new Date(b).toISOString()]));
+    return raw.map(([, , v], i) => ({ x0: z[2 * i], x1: z[2 * i + 1], y: v }));
+  }
+
+  // A chart with nothing to draw keeps its panel (axes over the selected time
+  // range) and says so, instead of vanishing or showing Plotly's default -1..6 axes.
+  function withEmptyState(layout, text, x, colors) {
+    layout.xaxis.type = 'date';
+    if (x.length) layout.xaxis.range = [x[0], x[x.length - 1]];
+    layout.yaxis.range = [0, 1];
+    layout.yaxis.showticklabels = false;
+    layout.showlegend = false;
+    layout.shapes = [];
+    layout.annotations = [{ xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, text, showarrow: false,
+                            font: { size: 13, color: colors.muted } }];
+    return layout;
+  }
+
+  function renderPendingTable(data) {
+    const section = document.getElementById('pending-section');
+    const now = data.pending_now;
+    if (!now) { section.style.display = 'none'; return; }
+    section.style.display = '';
+    const tbody = document.querySelector('#pending-table tbody');
+    tbody.innerHTML = '';
+    const users = Object.keys(now).sort((a, b) => now[b].jobs - now[a].jobs);
+    if (!users.length) {
+      tbody.innerHTML = '<tr><td colspan="6">No pending jobs</td></tr>';
+      return;
+    }
+    users.forEach(u => {
+      const r = now[u];
+      const why = Object.entries(r.reasons).sort((a, b) => b[1] - a[1])
+        .map(([reason, n]) => reason + ' ×' + n).join(', ');
+      const types = Object.entries(r.gpu_types || {}).map(([t, n]) => t + ' ' + n).join(', ');
+      const gpus = r.NGPUS && types ? r.NGPUS + ' (' + types + ')' : r.NGPUS;
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + swatch(data, u) + u + '</td><td>' + r.jobs + '</td><td>' + r.NCPUS + '</td><td>' + gpus +
+        '</td><td>' + r.MEMORY.toFixed(1) + '</td><td>' + why + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Validated categorical palette (fixed order; light / dark steps). Slot is
+  // assigned by all-time GPU-hours rank so a user keeps one color in every month.
+  // Slots are assigned per QoS by parse.py (data.user_colors, kept stable
+  // across runs), so a user has the same color in every chart.
+  const SERIES_LIGHT = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+  const SERIES_DARK  = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'];
+  const OTHER_COLOR = { light: '#a3a29c', dark: '#6b6a64' };
+
+  function userColor(data, user) {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const slot = (data.user_colors || {})[user];
+    if (slot === undefined) return { color: dark ? OTHER_COLOR.dark : OTHER_COLOR.light, other: true };
+    return { color: (dark ? SERIES_DARK : SERIES_LIGHT)[slot], other: false };
+  }
+
+  // Users with a color slot first, in slot order; then everyone else.
+  function usersBySlot(data, users) {
+    const map = data.user_colors || {};
+    const list = users || data.users;
+    return list.filter(u => map[u] !== undefined).sort((a, b) => map[a] - map[b])
+      .concat(list.filter(u => map[u] === undefined));
+  }
+
+  function swatch(data, user) {
+    return '<span class="swatch" style="background:' + userColor(data, user).color + '"></span>';
+  }
+
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmtTB = v => v >= 10 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v.toFixed(3);
+  const fmtChange = v => (v === null || v === undefined) ? '–' : v > 0 ? '+' + fmtTB(v) : v < 0 ? '−' + fmtTB(-v) : '0';
+
+  // Per-user storage from the daily scan: daily stacked bars (users in their
+  // stable colors, the rest grey, unreadable space hatched) against the quota,
+  // and a top-users table.
+  function renderStorage(colors) {
+    const section = document.getElementById('storage-section');
+    const s = storageCache[STORAGE_FILES[currentTab]];
+    if (!s) { section.style.display = 'none'; return; }
+    section.style.display = '';
+    const L = s.latest;
+    const pct = 100 * L.used_tb / L.quota_tb;
+    const scanAgeDays = Math.floor((Date.now() - Date.parse(L.date + 'T00:00:00')) / 86400000);
+    document.getElementById('storage-title').textContent = 'Storage: ' + s.path;
+    document.getElementById('storage-headline').innerHTML =
+      (pct >= 95 ? '<span class="stale-icon" aria-hidden="true">!</span><strong>Nearly full:</strong> ' : '') +
+      fmtTB(L.used_tb) + ' of ' + fmtTB(L.quota_tb) + ' TB used (' + pct.toFixed(1) + '%), ' +
+      (L.files / 1e6).toFixed(1) + ' M files, as of ' + esc(L.date) +
+      (scanAgeDays >= 2 ? ' <span class="stale-icon" aria-hidden="true">!</span><strong>Last scan is ' + scanAgeDays + ' days old</strong>' : '');
+    document.getElementById('storage-note').textContent =
+      'Scanned nightly over the whole tree, summed by file owner (last scan took ' +
+      Math.round(L.scan_minutes) + ' min). Sizes in TB as blue_quota reports them. History kept since ' +
+      s.dates[0] + '.';
+
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const grey = dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    const x = s.dates;
+    const bar = (y, name, color, extra) => Object.assign({
+      x, y, name, type: 'bar', width: 0.8 * 86400000,   // explicit: with one date Plotly would make it 1 ms wide
+      marker: { color, line: { color: colors.bg, width: 1 } },   // surface gap between stacked segments
+      hovertemplate: '%{y:.2f} TB<extra>' + esc(name) + '</extra>',
+    }, extra || {});
+    const traces = usersBySlot(s, Object.keys(s.series)).map(u => {
+      const c = userColor(s, u);
+      return bar(s.series[u], u, c.color, { legendgroup: c.other ? 'other' : u, _other: c.other });
+    });
+    traces.push(bar(s.other_tb, 'Other users', grey, { legendgroup: 'other', _other: true }));
+    const others = traces.filter(t => t._other);
+    others.forEach((t, i) => { t.showlegend = i === 0; });
+    if (others.length) others[0].name = 'Other';   // legend label only; each hover keeps its own name
+    traces.push(bar(s.unreadable_tb, 'Not counted (unreadable)', grey,
+      { marker: { color: colors.bg, line: { color: colors.bg, width: 1 }, pattern: { shape: '/', fgcolor: grey, size: 6, solidity: 0.4 } } }));
+
+    const layout = chartLayout(colors, 'Daily storage by user (' + esc(s.group) + ')', 'TB', x, 0);
+    layout.barmode = 'stack';
+    layout.bargap = 0.2;
+    layout.xaxis.type = 'date';
+    layout.xaxis.title = { text: 'Scan date', font: { size: 11, color: colors.text } };
+    if (x.length < 14) {   // a few days: keep bars day-wide instead of filling the plot
+      const day = 86400000, t0 = Date.parse(x[0]), t1 = Date.parse(x[x.length - 1]);
+      layout.xaxis.range = [new Date(t0 - day).toISOString().slice(0, 10), new Date(Math.max(t1, t0 + 13 * day) + day).toISOString().slice(0, 10)];
+    }
+    layout.yaxis.range = [0, Math.max(L.quota_tb, ...s.used_tb) * 1.1];
+    layout.shapes = [{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: L.quota_tb, y1: L.quota_tb,
+                       line: { color: 'red', dash: 'dash', width: 2 }, layer: 'above' }];
+    layout.annotations = [{ xref: 'paper', x: 1, y: L.quota_tb, text: 'Quota: ' + fmtTB(L.quota_tb) + ' TB',
+                            showarrow: false, font: { color: 'red', size: 10 }, xanchor: 'right', yanchor: 'bottom' }];
+    Plotly.react('chart-storage', traces, layout, { responsive: true, displayModeBar: true });
+
+    const share = tb => (100 * tb / L.used_tb).toFixed(1) + '%';
+    const unreadBy = Object.fromEntries(L.unreadable.map(u => [u.owner, u]));
+    const tag = (text, title) => ' <span class="user-tag" title="' + title + '">' + text + '</span>';
+    const daysSince = d => d ? (Date.now() - Date.parse(d + 'T00:00:00')) / 86400000 : null;
+    // "inactive?": no Slurm job in the ~6 months Slurm keeps, and nothing modified in 6+ months.
+    const inactive = r => r.last_job === '' && daysSince(r.newest) !== null && daysSince(r.newest) > 182;
+    const userCell = (user, name, r) => swatch(s, user) + esc(user) +
+      (r && unreadBy[user] ? tag('partial', 'Some of this user\'s folders can\'t be read by the scan, so their real usage is higher. See &quot;Not counted&quot; below.') : '') +
+      (r && inactive(r) ? tag('inactive?', 'No Slurm job in ~6 months and no file here modified in 6+ months: possibly left the group.') : '') +
+      (name ? '<span class="real-name">' + esc(name) + '</span>' : '');
+    const fmtJob = j => j === '' ? 'none in 6 mo' : (j || '–');
+    const fmtOld = r => r.old_tb === null || r.old_tb === undefined ? '–'
+      : fmtTB(r.old_tb) + (r.tb > 0 ? ' (' + Math.round(100 * r.old_tb / r.tb) + '%)' : '');
+    const SHOW_N = 25;
+    const rows = L.users.map((r, i) => '<tr' + (i >= SHOW_N && !storageShowAll ? ' style="display:none"' : '') + '><td>' + (i + 1) +
+      '</td><td>' + userCell(r.user, r.name, r) + '</td><td>' + fmtTB(r.tb) + '</td><td>' + share(r.tb) + '</td><td>' +
+      r.files.toLocaleString() + '</td><td>' + fmtOld(r) + '</td><td>' + (r.newest || '–') + '</td><td>' + fmtJob(r.last_job) +
+      '</td><td>' + fmtChange(r.change_1d) + '</td><td>' + fmtChange(r.change_7d) + '</td></tr>');
+    if (L.others.n) rows.push('<tr class="sub-row"><td></td><td>Others (' + L.others.n + ' users)</td><td>' + fmtTB(L.others.tb) +
+      '</td><td>' + share(L.others.tb) + '</td><td>' + L.others.files.toLocaleString() + '</td><td></td><td></td><td></td><td></td><td></td></tr>');
+    const unread = s.unreadable_tb[s.unreadable_tb.length - 1];
+    rows.push('<tr class="sub-row"><td></td><td>Not counted (see below)</td><td>' + fmtTB(unread) + '</td><td>' +
+      share(unread) + '</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    document.querySelector('#storage-table tbody').innerHTML = rows.join('');
+    const more = document.getElementById('storage-more');
+    more.style.display = L.users.length > SHOW_N ? '' : 'none';
+    more.textContent = storageShowAll ? 'Show top ' + SHOW_N + ' only' : 'Show all ' + L.users.length + ' users';
+    more.onclick = () => { storageShowAll = !storageShowAll; renderStorage(colors); };
+    // Who owns the space the scan can't see: folders only their owner can open.
+    document.getElementById('storage-unread-section').style.display = (L.unreadable.length || unread > 0) ? '' : 'none';
+    document.getElementById('storage-unread-title').textContent =
+      'Not counted: ' + fmtTB(unread) + ' TB' + (L.unreadable.length ? ' in folders only their owners can open' : '');
+    document.getElementById('storage-unread-note').textContent = L.unreadable.length
+      ? 'The quota total minus everything the scan counted. These users\' real usage is higher than shown above; ' +
+        'how the ' + fmtTB(unread) + ' TB splits between them is unknown. Running "chmod -R g+rX <folder>" lets the next nightly scan count it.'
+      : 'The quota total minus everything the scan counted (files created or deleted during the scan).';
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    document.querySelector('#storage-unread-table tbody').innerHTML = L.unreadable.map(u => {
+      const what = u.whole.map(d => esc(d) + '/ (whole folder)')
+        .concat(u.partial.map(p => plural(p.subdirs, 'subfolder') + ' in ' + esc(p.dir) + '/')).join('; ');
+      return '<tr><td>' + userCell(u.owner, u.name, null) + '</td><td>' + what + '</td><td>' +
+        (u.counted_tb > 0 ? fmtTB(u.counted_tb) : '0') + '</td><td>' + fmtJob(u.last_job) + '</td></tr>';
+    }).join('');
+  }
+
+  function weatherColor(type) {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const i = WEATHER_TYPES.indexOf(type);
+    return i >= 0 ? series[i] : (dark ? OTHER_COLOR.dark : OTHER_COLOR.light);
+  }
+
+  // Hours as a short duration: 40 s, 12 min, 3.4 h, 2.1 d.
+  function fmtDur(h) {
+    if (h === null || h === undefined) return '–';
+    if (h < 1 / 60) return Math.round(h * 3600) + ' s';
+    if (h < 1) return Math.round(h * 60) + ' min';
+    if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h';
+    return (h / 24).toFixed(1) + ' d';
+  }
+  const fmtWait = st => (!st || !st.n) ? '<span class="sub">no jobs</span>'
+    : fmtDur(st.p50_h) + ' / ' + fmtDur(st.p90_h) + '<span class="sub">' + st.n.toLocaleString() + ' jobs' +
+      (st.mean_h !== undefined && st.mean_h !== null ? ' · mean ' + fmtDur(st.mean_h) : '') + '</span>';
+  function fmtWhen(t) {
+    if (!t) return '–';
+    return toZonedTimes([t])[0].replace('T', ' ').slice(0, 16);
+  }
+
+  function renderWeather() {
+    const w = cache[WEATHER_TAB];
+    if (!w) return;
+    updateStale();
+    lastUpdatedEl.textContent = 'Updated: ' + w.metadata.last_updated;
+    const colors = getPlotColors();
+    const types = w.types;
+    // Older JSON (before the scope toggle) has only the all-of-HiPerGator view.
+    const scope = w.scopes ? weatherScope : 'all';
+    const S = w.scopes ? w.scopes[scope] : w;
+    const ours = scope === 'ours';
+    const qosList = w.metadata.our_qos.join(', ');
+    document.querySelectorAll('.wscope-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.scope === scope);
+      b.disabled = !w.scopes && b.dataset.scope === 'ours';
+    });
+    document.getElementById('weather-title').textContent = ours
+      ? 'GPU weather: our QoS (' + qosList + ')' : 'GPU weather: all of HiPerGator';
+    const caps = Object.entries(w.metadata.our_caps || {}).map(([q, c]) =>
+      q + ' ' + c.gpus + ' GPUs / ' + c.cpus + ' CPUs / ' + c.mem).join('; ');
+    document.getElementById('weather-note').textContent = (ours
+      ? 'Only GPU jobs run under our QoS (' + qosList + '). Free and offline GPUs are still the whole cluster\'s. ' +
+        (caps ? 'Our group caps (all GPU types together): ' + caps + '. A job is held when its QoS would go over any of them. ' : '') +
+        'The last column of "Right now" shows all of HiPerGator for comparison. ' +
+        'Our queue chart is rebuilt from our jobs\' records (eligible to start), so it covers the whole period; ' +
+        'jobs cancelled while waiting aren\'t in it. '
+      : 'Every GPU job in ' + Object.keys(w.metadata.partitions).join(', ') + ' (all users), from Slurm. ' +
+        'The last column of "Right now" shows our QoS for comparison. ') +
+      '"Wait to start" = start minus eligible time, so it also counts time a job was held by its own group\'s limit. ' +
+      'An array counts once, by its first task to start (its later tasks wait on the array\'s own throttle). ' +
+      'Most jobs start within minutes but a few wait hours or days, so the wait chart shows the median (half of jobs started within it), ' +
+      'the 75th and 90th percentiles and the mean, for jobs started in the previous ' + w.metadata.smooth_hours + ' h, on a log scale. ' +
+      'Queue history is collected every 10 min since ' + fmtWhen(w.metadata.snapshots_since) + '.';
+
+    // Right now
+    const th = (text, title) => '<th' + (title ? ' title="' + title + '"' : '') + '>' + text + '</th>';
+    document.querySelector('#weather-now thead').innerHTML = '<tr>' +
+      th('GPU') + th(ours ? 'Our GPUs in use' : 'In use') +
+      th(ours ? 'Free<br>(cluster)' : 'Free') + th(ours ? 'Offline<br>(cluster)' : 'Offline') +
+      th('Waiting for GPUs', 'Pending with reason Resources or Priority: waiting for GPUs to free up') +
+      th(ours ? 'Held by our QoS cap' : 'Held by group limits', 'Pending with a QOS/Assoc limit reason: the job\'s own group is at its cap') +
+      th('Wait to start, 24 h<br>median / 90%', 'Time from eligible to start, jobs started in the last 24 hours') +
+      th('Last 1 h<br>median / 90%') +
+      th((ours ? 'All of HiPerGator' : 'Our QoS') + ', 24 h<br>median / 90%', 'For comparison: the other view') + '</tr>';
+    const sw = t => '<span class="swatch" style="background:' + weatherColor(t) + '"></span>';
+    document.querySelector('#weather-now tbody').innerHTML = types.concat(['Any GPU']).map(t => {
+      const r = S.now[t];
+      if (!r) return '';
+      const any = t === 'Any GPU';
+      if (any && !(r.pend_gpu_jobs || r.pend_group_jobs)) return '';
+      const pct = r.total ? Math.round(100 * r.used / r.total) : 0;
+      const inUse = ours ? r.used + '<span class="sub">of ' + r.total + ' installed</span>'
+                         : r.used + ' / ' + r.total + '<span class="sub">' + pct + '%</span>';
+      const waiting = r.pend_gpu_jobs
+        ? r.pend_gpu_jobs.toLocaleString() + ' jobs, ' + r.pend_gpu_gpus.toLocaleString() + ' GPUs' +
+          '<span class="sub">waiting ' + fmtDur(r.pend_gpu_age_p50_h) + ' (median), up to ' + fmtDur(r.pend_gpu_age_max_h) + '</span>'
+        : 'none';
+      const held = r.pend_group_jobs
+        ? r.pend_group_jobs.toLocaleString() + ' jobs' + (r.pend_group_gpus ? ', ' + r.pend_group_gpus.toLocaleString() + ' GPUs' : '')
+        : 'none';
+      return '<tr><td>' + sw(t) + esc(t) + (any ? '<span class="sub">jobs that accept several types</span>' : '') + '</td><td>' +
+        (any ? '' : inUse) + '</td><td>' + (any ? '' : r.free) + '</td><td>' + (any ? '' : r.offline) + '</td><td>' +
+        waiting + '</td><td>' + held + '</td><td>' +
+        (any ? '' : fmtWait(r.started_24h)) + '</td><td>' + (any ? '' : fmtWait(r.started_1h)) + '</td><td>' +
+        (any ? '' : fmtWait(r.compare_24h || r.ours_24h)) + '</td></tr>';
+    }).join('');
+    document.querySelector('#weather-size tbody').innerHTML = types.map(t => {
+      const b = (S.now[t] && S.now[t].by_size_7d) || {};
+      return '<tr><td>' + sw(t) + esc(t) + '</td><td>' + fmtWait(b['1']) + '</td><td>' + fmtWait(b['2-7']) + '</td><td>' + fmtWait(b['8+']) + '</td></tr>';
+    }).join('');
+
+    // Charts over the selected window (hourly).
+    const n = Math.min(weatherHours, w.hours.length);
+    const x = toZonedTimes(w.hours.slice(-n));
+    const tail = a => (a || []).slice(-n);
+    const line = (t, y, extra) => Object.assign({ x, y: tail(y), name: t, type: 'scatter', mode: 'lines',
+      line: { color: weatherColor(t), width: 2 }, connectgaps: false, legendgroup: t }, extra || {});
+    const plot = (id, traces, title, yTitle, empty, extraLayout) => {
+      const layout = Object.assign(chartLayout(colors, title, yTitle, x, 0), extraLayout || {});
+      const hasData = traces.some(tr => tr.y.some(v => v !== null && v !== undefined));
+      Plotly.react(id, hasData ? traces : [], hasData ? layout : withEmptyState(layout, empty, x, colors),
+                   { responsive: true, displayModeBar: true });
+    };
+    const who = ours ? 'Our ' : '';
+    const sm = w.metadata.smooth_hours;
+    // Wait to start for one GPU type: median, 75%, 90% (light -> dark in the type's
+    // hue) and the mean (dashed, neutral), on a log axis so a 1-minute median and a
+    // multi-hour tail are both readable. Instant starts sit on a 30 s floor; hover
+    // shows the real value.
+    const wt = types.includes(weatherWaitType) ? weatherWaitType : types[0];
+    document.querySelectorAll('.wtype-btn').forEach(b => b.classList.toggle('active', b.dataset.type === wt));
+    const WJ = S.jobs[wt].wait_h;
+    if (WJ) {
+      const FLOOR = 0.5 / 60;
+      const mix = (hex, f) => {   // f of the type color, the rest the chart background
+        const c = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+        const bg = /^#[0-9a-f]{6}$/i.test(colors.bg) ? colors.bg : '#ffffff';
+        const [a, b] = [c(hex), c(bg)];
+        return 'rgb(' + a.map((v, i) => Math.round(f * v + (1 - f) * b[i])).join(',') + ')';
+      };
+      const base = weatherColor(wt);
+      const stat = (key, label, color, dash) => {
+        const raw = tail(WJ[key]);
+        return { x, y: raw.map(v => v === null ? null : Math.max(v, FLOOR)), text: raw.map(v => v === null ? '' : fmtDur(v)),
+                 name: label, type: 'scatter', mode: 'lines', connectgaps: false,
+                 line: { color, width: 2, dash: dash || 'solid' }, hovertemplate: '%{text}<extra>' + label + '</extra>' };
+      };
+      const traces = [stat('p90', '90% started within', mix(base, 1)), stat('p75', '75% started within', mix(base, 0.8)),
+                      stat('p50', 'Median', mix(base, 0.6)), stat('mean', 'Mean', colors.muted || '#888', 'dash')];
+      const vals = traces.flatMap(tr => tr.y).filter(v => v !== null);
+      const top = Math.max(1, ...vals) * 1.6;
+      const ticks = [[FLOOR, '≤30 s'], [1 / 60, '1 min'], [5 / 60, '5 min'], [15 / 60, '15 min'], [1, '1 h'], [3, '3 h'],
+                     [12, '12 h'], [24, '1 d'], [72, '3 d'], [168, '7 d'], [720, '30 d']].filter(([v]) => v <= top);
+      plot('chart-w-wait', traces, (ours ? 'Our ' : '') + wt + ' wait to start', 'Wait (log scale)',
+        ours ? 'Too few of our ' + wt + ' jobs started in this period' : 'No ' + wt + ' jobs started in this period',
+        { yaxis: { type: 'log', range: [Math.log10(FLOOR * 0.8), Math.log10(top)], tickvals: ticks.map(t => t[0]), ticktext: ticks.map(t => t[1]),
+                   gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: 'Wait (log scale)', font: { color: colors.text } } } });
+    } else {   // older JSON: 90th percentile only
+      plot('chart-w-wait', types.map(t => line(t, S.jobs[t].wait_p90_h, {
+          hovertemplate: '%{y:.2f} h (jobs started in the last ' + sm + ' h)<extra>' + t + '</extra>' })),
+        'Wait to start, 90th percentile', 'Hours waited', 'No GPU jobs started in this period');
+    }
+    if (ours) {
+      plot('chart-w-used', types.map(t => line(t, S.jobs[t].in_use, { hovertemplate: '%{y:.1f} GPUs<extra>' + t + '</extra>' })),
+        'Our GPUs in use', 'GPUs (hourly average)', 'None of our GPU jobs ran in this period');
+    } else {
+      plot('chart-w-used', types.map(t => {
+          const tot = S.jobs[t].total, use = S.jobs[t].in_use;
+          return line(t, use.map(v => (v === null || !tot) ? null : 100 * v / tot), {
+            customdata: tail(use), hovertemplate: '%{y:.0f}% (%{customdata:.0f} of ' + tot + ')<extra>' + t + '</extra>' });
+        }),
+        'GPUs in use (%)', '% of GPUs installed today', 'No GPU jobs in this period',
+        { yaxis: { range: [0, 105], gridcolor: colors.grid, tickfont: { color: colors.text }, title: { text: '% of GPUs installed today', font: { color: colors.text } } } });
+    }
+    // Queue history is new: draw a marker on points with no neighbor, or a
+    // lone hour would be invisible as a line. Our view adds the GPUs held by
+    // our own QoS cap (dotted), which is where our jobs usually wait.
+    const lone = y => y.map((v, i) => (v !== null && (i === 0 || y[i - 1] === null) && (i === y.length - 1 || y[i + 1] === null)) ? 6 : 0);
+    const queueLine = (t, key, label, dash) => {
+      const full = (S.snapshots[t] || {})[key], y = tail(full);
+      return line(t, full, { name: label, mode: 'lines+markers', marker: { size: lone(y), color: weatherColor(t) },
+        line: { color: weatherColor(t), width: 2, dash: dash || 'solid' },
+        hovertemplate: '%{y:.0f} GPUs<extra>' + label + '</extra>' });
+    };
+    // Our view: the queue rebuilt from our jobs' records (eligible -> start), so it
+    // covers the whole window. Everyone's view: live checks of jobs waiting for GPUs
+    // (rebuilding it would mostly show jobs held by their own group's cap).
+    const qTypes = types.concat(['Any GPU']);
+    if (ours && S.jobs[types[0]].queued) {
+      plot('chart-w-pending', types.map(t => line(t, S.jobs[t].queued, { hovertemplate: '%{y:.1f} GPUs<extra>' + t + '</extra>' })),
+        'Our queued GPU requests', 'GPUs (hourly average)', 'None of our GPU jobs waited in this period');
+    } else {
+      plot('chart-w-pending', qTypes.map(t => queueLine(t, 'pend_gpu_gpus', t)),
+        who + 'queued GPU requests', 'GPUs (reason Resources/Priority)',
+        'Collected every 10 min from ' + fmtWhen(w.metadata.snapshots_since));
+    }
+    plot('chart-w-started', types.map(t => line(t, S.jobs[t].started, { hovertemplate: '%{y} jobs<extra>' + t + '</extra>' })),
+      who + 'GPU jobs started per hour', 'Jobs',
+      ours ? 'None of our GPU jobs started in this period' : 'No GPU jobs started in this period');
+
+    // Our own GPU jobs: pending ones first, then newest submitted. The wait is
+    // split by pending reason where we saw the whole wait.
+    const split = j => {
+      const parts = [['for GPUs', j.wait_gpu_h], ['group limit', j.wait_group_h], ['other', j.wait_other_h]]
+        .filter(([, h]) => h);
+      return parts.length ? '<span class="sub">' + parts.map(([k, h]) => k + ' ' + fmtDur(h)).join(' · ') + '</span>' : '';
+    };
+    const rows = w.our_pending.map(j => '<tr><td>' + esc(j.jobid) + '</td><td>' + esc(j.user) + '</td><td>' + esc(j.type) +
+      '</td><td>PENDING<span class="sub">' + esc(j.reason) + '</span></td><td>' + j.gpus + '</td><td>' + fmtWhen(j.submit) +
+      '</td><td>–</td><td>' + fmtDur(j.wait_h) + ' so far' + split(j) + '</td><td>–</td><td>–</td></tr>')
+      .concat(w.our_jobs.map(j => '<tr><td>' + esc(j.jobid) + '</td><td>' + esc(j.user) + '</td><td>' + esc(j.type) + '</td><td>' +
+        esc(j.state) + '</td><td>' + j.gpus + '</td><td>' + fmtWhen(j.submit) + '</td><td>' + fmtWhen(j.start) + '</td><td>' +
+        fmtDur(j.wait_h) + split(j) + '</td><td>' + fmtWhen(j.end) + '</td><td>' + (j.end ? fmtDur(j.run_h) : 'running') + '</td></tr>'));
+    document.querySelector('#weather-ours tbody').innerHTML =
+      (weatherShowAll ? rows : rows.slice(0, WEATHER_ROWS)).join('') ||
+      '<tr><td colspan="10">No GPU jobs from ' + esc(w.metadata.our_qos.join(', ')) + ' in the last ' + w.metadata.window_days + ' days</td></tr>';
+    const more = document.getElementById('weather-more');
+    more.hidden = rows.length <= WEATHER_ROWS;
+    more.textContent = weatherShowAll ? 'Show fewer' : 'Show all ' + rows.length;
+    document.getElementById('weather-ours-note').textContent = 'QoS ' + w.metadata.our_qos.join(', ') +
+      ': pending jobs, then the ' + w.our_jobs.length + ' most recently submitted (last ' + w.metadata.window_days + ' days). ' +
+      'Where a wait is split (for GPUs / group limit / other), it comes from the queue checks every 10 min since ' +
+      fmtWhen(w.metadata.reasons_since) + '.';
+  }
+
+  document.querySelectorAll('.wtype-btn').forEach(b => b.addEventListener('click', () => {
+    weatherWaitType = b.dataset.type;
+    localStorage.setItem('weatherWaitType', weatherWaitType);
+    renderWeather();
+  }));
+
+  document.querySelectorAll('.wscope-btn').forEach(b => b.addEventListener('click', () => {
+    weatherScope = b.dataset.scope;
+    localStorage.setItem('weatherScope', weatherScope);
+    renderWeather();
+  }));
+
+  document.getElementById('weather-more').addEventListener('click', () => {
+    weatherShowAll = !weatherShowAll;
+    renderWeather();
+  });
+
+  document.querySelectorAll('.wrange-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.wrange-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    weatherHours = +b.dataset.hours;
+    renderWeather();
+  }));
+
+  function renderMonthly(colors) {
+    const section = document.getElementById('monthly-section');
+    const rows = monthly ? monthly.summary.filter(r => r.qos === currentTab) : [];
+    if (!rows.length) { section.style.display = 'none'; return; }
+    section.style.display = '';
+    document.getElementById('monthly-title').textContent = 'Monthly GPU Usage (' + currentTab + ')';
+
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const other = dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    const fmtMonth = r => {
+      const [y, m] = r.month.split('-').map(Number);
+      const label = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
+      return r.complete === '1' ? label : label + '*';
+    };
+    const months = rows.map(r => r.month);
+    const labels = rows.map(fmtMonth);
+
+    // Per-user GPU-hours per month (summed over GPU types), in the same colors
+    // as the time-series charts; users without a color slot -> Other.
+    const perUser = {};
+    monthly.byUser.filter(r => r.qos === currentTab).forEach(r => {
+      const u = perUser[r.user] = perUser[r.user] || {};
+      u[r.month] = (u[r.month] || 0) + parseFloat(r.gpu_hours);
+    });
+    const total = u => Object.values(perUser[u]).reduce((a, b) => a + b, 0);
+    const data = cache[currentTab] || {};
+    const slotOf = data.user_colors || {};
+    const withHours = Object.keys(perUser).filter(u => total(u) > 0);
+    const named = usersBySlot(data, withHours).filter(u => slotOf[u] !== undefined);
+    const rest = withHours.filter(u => slotOf[u] === undefined);
+
+    const barBase = {
+      type: 'bar',
+      x: labels,
+      marker: { line: { color: colors.bg, width: 1 } },  // surface gap between stacked segments
+    };
+    // "GPUs by: Type" stacks months by GPU model instead of by user.
+    const TYPE_OF = { l4: 'L4', b200: 'B200' };
+    const perType = {};
+    monthly.byUser.filter(r => r.qos === currentTab).forEach(r => {
+      const t = perType[TYPE_OF[r.gpu_type] || 'Other'] = perType[TYPE_OF[r.gpu_type] || 'Other'] || {};
+      t[r.month] = (t[r.month] || 0) + parseFloat(r.gpu_hours);
+    });
+    const typeTraces = GPU_TYPES.filter(t => perType[t]).map(t => ({
+      ...barBase,
+      name: t,
+      y: months.map(m => perType[t][m] || 0),
+      marker: { ...barBase.marker, color: gpuTypeColor(t) },
+      hovertemplate: '%{y:,.0f} GPU-h<extra>' + t + '</extra>',
+    }));
+
+    const traces = gpuByType ? typeTraces : named.map(u => ({
+      ...barBase,
+      name: u,
+      y: months.map(m => perUser[u][m] || 0),
+      marker: { ...barBase.marker, color: userColor(data, u).color },
+      hovertemplate: '%{y:,.0f} GPU-h<extra>' + u + '</extra>',
+    }));
+    if (!gpuByType && rest.length) {
+      traces.push({
+        ...barBase,
+        name: 'Other (' + rest.length + ')',
+        y: months.map(m => rest.reduce((s, u) => s + (perUser[u][m] || 0), 0)),
+        marker: { ...barBase.marker, color: other },
+        hovertemplate: '%{y:,.0f} GPU-h<extra>Other</extra>',
+      });
+    }
+    // Same unit (GPU-hours), same axis: what the allocation could have delivered.
+    // A month where the limit changed (gpu_limit_avg != gpu_limit, e.g. avery 34 -> 16
+    // on 2026-12-08) uses its time-weighted average for capacity; older rows have none.
+    const limitAvg = r => parseFloat(r.gpu_limit_avg || r.gpu_limit);
+    const limitText = r => (r.gpu_limit_avg && Math.abs(limitAvg(r) - parseFloat(r.gpu_limit)) > 0.05)
+      ? r.gpu_limit + ' (avg ' + limitAvg(r).toFixed(1) + ')' : r.gpu_limit;
+    // A tick per month, not a connected line, so a partial month doesn't read as a cut.
+    traces.push({
+      type: 'scatter',
+      mode: 'markers',
+      name: 'Allocation capacity',
+      x: labels,
+      y: rows.map(r => limitAvg(r) * parseFloat(r.hours_covered)),
+      marker: { symbol: 'line-ew', size: 30, line: { color: colors.text, width: 2 } },
+      customdata: rows.map(r => limitText(r)),
+      hovertemplate: '%{y:,.0f} GPU-h (%{customdata} GPUs × hours)<extra>Capacity</extra>',
+    });
+
+    const axisBase = { gridcolor: colors.grid, tickfont: { color: colors.text } };
+    const layoutBase = {
+      hovermode: 'x unified',
+      margin: { l: 60, r: 20, t: 40, b: 50 },
+      paper_bgcolor: colors.bg,
+      plot_bgcolor: colors.bg,
+      xaxis: { ...axisBase, type: 'category' },
+      legend: { font: { size: 10, color: colors.text }, bgcolor: 'rgba(0,0,0,0)', traceorder: 'normal' },
+      bargap: 0.35,
+    };
+    Plotly.react('chart-monthly-gpuh', traces, {
+      ...layoutBase,
+      barmode: 'stack',
+      title: { text: 'GPU-hours per month by ' + (gpuByType ? 'GPU type' : 'user'), x: 0.02, xanchor: 'left', font: { size: 14, color: colors.text } },
+      yaxis: { ...axisBase, title: { text: 'GPU-hours', font: { color: colors.text } }, rangemode: 'tozero' },
+    }, { responsive: true, displayModeBar: true });
+
+    Plotly.react('chart-monthly-limit', [{
+      type: 'bar',
+      name: 'Hours at GPU limit',
+      x: labels,
+      y: rows.map(r => parseFloat(r.hours_at_limit)),
+      marker: { color: series[0] },
+      customdata: rows.map(r => [(100 * parseFloat(r.frac_hours_at_limit)).toFixed(1), limitText(r)]),
+      hovertemplate: '%{y:.1f} h at the limit, %{customdata[1]} GPUs (%{customdata[0]}% of the month)<extra></extra>',
+    }], {
+      ...layoutBase,
+      showlegend: false,
+      title: { text: 'Hours at the QoS GPU limit (all its GPUs in use)', x: 0.02, xanchor: 'left', font: { size: 14, color: colors.text } },
+      yaxis: { ...axisBase, title: { text: 'Hours', font: { color: colors.text } }, rangemode: 'tozero' },
+    }, { responsive: true, displayModeBar: true });
+
+    const num = (v, d = 0) => parseFloat(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const tbody = document.querySelector('#monthly-table tbody');
+    tbody.innerHTML = '';
+    rows.slice().reverse().forEach((r, i) => {
+      const tr = document.createElement('tr');
+      const pct = r.avg_frac_of_limit === '' ? '–' : num(100 * r.avg_frac_of_limit, 1) + '%';
+      tr.innerHTML = '<td>' + labels[rows.length - 1 - i] + '</td><td>' + num(r.gpu_hours) +
+        '</td><td>' + num(r.avg_gpus_in_use, 1) + ' / ' + limitText(r) + '</td><td>' + pct +
+        '</td><td>' + r.peak_gpus_in_use + '</td><td>' + num(r.hours_at_limit, 1) +
+        '</td><td>' + num(r.gpu_hours_queued) + '</td><td>' + r.n_gpu_users + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderUserTable(data, obsSource) {
+    const tbody = document.querySelector('#user-table tbody');
+    tbody.innerHTML = '';
+
+    const rows = [];
+    data.users.forEach(user => {
+      const cpus = lastVal(obsSource.NCPUS, user);
+      const gpus = lastVal(obsSource.NGPUS, user);
+      const mem = lastVal(obsSource.MEMORY, user);
+      const jobs = lastVal(obsSource.NJOBS, user);
+      const total = cpus + gpus * 10 + mem + jobs;
+      if (total > 0) rows.push({ user, cpus, gpus, mem, jobs, total });
+    });
+
+    rows.sort((a, b) => b.total - a.total);
+
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + swatch(data, r.user) + r.user + '</td><td>' + r.cpus.toFixed(1) + '</td><td>' + r.gpus.toFixed(1) + '</td><td>' + r.mem.toFixed(1) + '</td><td>' + r.jobs.toFixed(1) + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+
+  function lastVal(obsObj, user) {
+    if (!obsObj || !obsObj[user]) return 0;
+    const arr = obsObj[user];
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i] !== 0) return arr[i];
+    }
+    return 0;
+  }
+
+  function renderTotalTable(data, obsSource, times, startIdx, endIdx, useSnapshot, pend) {
+    const tbody = document.querySelector('#total-table tbody');
+    tbody.innerHTML = '';
+    const q = pend ? 'Queued ' : '';
+    document.getElementById('total-title').textContent = pend
+      ? 'Total Queued Per User (Visible Range, resource-hours spent waiting)'
+      : 'Total Usage Per User (Visible Range, CPU-hours)';
+
+    // Precompute durations (in hours) for each time point in the visible range
+    let durations = [];
+    if (useSnapshot) {
+      // Variable intervals: duration[i] = time[i+1] - time[i], last point gets 0
+      for (let i = startIdx; i < endIdx; i++) {
+        if (i + 1 < times.length) {
+          const dt = (new Date(times[i + 1]) - new Date(times[i])) / 3600000;
+          durations.push(dt);
+        } else {
+          durations.push(0);
+        }
+      }
+    } else {
+      const binHours = data.metadata.time_resolution_seconds / 3600;
+      for (let i = startIdx; i < endIdx; i++) durations.push(binHours);
+    }
+
+    const rows = [];
+    data.users.forEach(user => {
+      const sum = (obsKey) => {
+        const arr = obsSource[obsKey] && obsSource[obsKey][user];
+        if (!arr) return 0;
+        let s = 0;
+        for (let i = startIdx; i < endIdx; i++) s += arr[i] * durations[i - startIdx];
+        return s;
+      };
+      const cpuH = sum('NCPUS');
+      const gpuH = sum('NGPUS');
+      const memH = sum('MEMORY');
+      const jobH = sum('NJOBS');
+      const typeH = GPU_TYPES.map(t => data.gpu_types ? sum(data.gpu_types[t]) : 0);
+      const total = cpuH + gpuH + memH;
+      if (total > 0) rows.push({ user, cpuH, gpuH, typeH, memH, jobH, total });
+    });
+
+    rows.sort((a, b) => b.total - a.total);
+
+    // GPU-hours split by GPU model, when this QoS used any GPUs in range.
+    const showTypes = !!data.gpu_types && rows.some(r => r.gpuH > 0);
+    document.getElementById('total-head').innerHTML = '<th>User</th><th>' + q + 'CPU-hours</th><th>' + q + 'GPU-hours</th>' +
+      (showTypes ? GPU_TYPES.map(t => '<th>' + q + t + ' GPU-hours</th>').join('') : '') +
+      '<th>' + q + 'Memory-GB-hours</th><th>' + q + 'Job-hours</th>';
+    const cells = r => '<td>' + r.cpuH.toFixed(1) + '</td><td>' + r.gpuH.toFixed(1) + '</td>' +
+      (showTypes ? r.typeH.map(h => '<td>' + h.toFixed(1) + '</td>').join('') : '') +
+      '<td>' + r.memH.toFixed(1) + '</td><td>' + r.jobH.toFixed(1) + '</td>';
+
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + swatch(data, r.user) + r.user + '</td>' + cells(r);
+      tbody.appendChild(tr);
+    });
+    if (rows.length > 1) {
+      const add = k => rows.reduce((s, r) => s + r[k], 0);
+      const tot = { cpuH: add('cpuH'), gpuH: add('gpuH'), memH: add('memH'), jobH: add('jobH'),
+                    typeH: GPU_TYPES.map((_, i) => rows.reduce((s, r) => s + r.typeH[i], 0)) };
+      const tr = document.createElement('tr');
+      tr.className = 'total-row';
+      tr.innerHTML = '<td>Total</td>' + cells(tot);
+      tbody.appendChild(tr);
+    }
+  }
+
+  async function init() {
+    await loadData();
+    renderQoS();
+    setInterval(async () => {
+      await loadData();
+      renderQoS();
+    }, REFRESH_MS);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
