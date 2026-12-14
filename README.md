@@ -64,6 +64,14 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   use, jobs held by our own caps, our QoS caps in the note); the bottom jobs table is
   always ours. See "GPU Weather" below
 - Dark mode (persisted in browser)
+- Hidden presentation styles: the faint dot at the right end of the header cycles Standard → HUD
+  (holographic cyan) → Terminal (green-phosphor CRT). Each adds an animated deck drawn from the
+  current tab's data: a rotating globe linking HiPerGator to CERN and Fermilab (drag to spin), gauges
+  of use vs the QoS limits (or cluster GPU capacity on the GPU weather tab), a radar with a blip per
+  user, a GPU/CPU slot grid lit by user, an oscilloscope of the last 48 h and a telemetry feed; plus a
+  moving background, chart sweeps and (HUD) a cursor reticle. The charts keep the dark palette. One
+  ~30 fps loop runs only while a style is on and the tab is visible; reduced-motion users get still
+  frames. The fonts load from Google Fonts only when a style is switched on.
 - Auto-refreshes data every 5 minutes
 
 ## Prerequisites
@@ -96,17 +104,21 @@ if len(sys.argv) > 1:
     qos = "avery-b"  # line 17: secondary QoS name (burst)
 ```
 
-Any other QoS is passed by name (`./parse.py cmsdata`). Add its limits to
-`qos_thresholds` (ReqMem in GB; read them with
-`sacctmgr -nP show qos <name> format=name,grptres`):
+Any other QoS is passed by name (`./parse.py cmsdata`). Its limits (the red
+dashed lines) are read from Slurm on every run by `qos_limits.py`: the current
+GrpTRES from `sacctmgr show qos`, and their history from Slurm's change log
+(`sacctmgr list transactions`, action "Modify QOS"). When an admin changes a
+limit, the line steps on that date instead of redrawing the whole window at the
+new value (avery went from 430 CPUs / 34 GPUs to 240 / 16 on 2026-12-08). The
+last good answer is cached in `.qos_limits.json`, so a sacctmgr failure keeps the
+previous limits. Run `./qos_limits.py avery` to print a QoS's limits and history.
 
-```python
-qos_thresholds = {
-        "avery"     : {"NCPUS": 430,  "NGPUS": 34, "ReqMem": 3359,  "NNodes": 0},
-        "cmsdata"   : {"NCPUS": 6774, "NGPUS": 0,  "ReqMem": 52922, "NNodes": 0},
-        ...
-        }
-```
+The monthly GPU log (`gpu_monthly.py`) also uses the limit in force at each
+moment: `hours_at_limit` counts time at that moment's limit, `gpu_limit` is the
+limit at the end of the month, and `gpu_limit_avg` is its time-weighted average,
+used for the capacity tick and the % of limit when the limit changed mid-month.
+Months already in `gpu_usage/` keep the values they were computed with; rerun
+`./gpu_monthly.py 2026-04 2026-05 ...` to recompute them.
 
 To add a QoS to the dashboard, also add a `./parse.py <qos>` line to `run.sh`,
 its `data_<qos>.json` to the `scp` line in `run.sh` and the `cp` lines in
@@ -259,6 +271,7 @@ tail ~/scron/logs/watchdog.log
 | `deploy_pages.sh` | Pushes dashboard + JSON to gh-pages branch |
 | `gpu_monthly.py` | Permanent monthly GPU log (total + per user) in `gpu_usage/`, refreshed every 6h by `run.sh` |
 | `storage.py` | Nightly per-user scan of `/blue/avery`; daily history in `storage/` (own scrontab entry) |
+| `qos_limits.py` | QoS limits (CPUs, GPUs, memory) and their change history from `sacctmgr`, used for the limit lines |
 | `gpu_weather.py` | Every GPU job's submit/start/end (all users) and queue snapshots, run by `run.sh`; history in `gpu_weather/` |
 | `watchdog.sh` | Recovers held scrontab jobs (scancel + `install_scrontab.sh --enable`; never touches non-cron jobs) and emails on stale data |
 | `scron_env.sh` | Wraps scrontab commands: builds the login env inside the job (used with `--export=NIL`) |
