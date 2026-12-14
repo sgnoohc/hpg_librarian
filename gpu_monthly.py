@@ -25,8 +25,9 @@ import subprocess
 import sys
 import time
 
+import qos_limits
+
 SACCT = "/opt/slurm/bin/sacct"
-SACCTMGR = "/opt/slurm/bin/sacctmgr"
 DIR = os.path.dirname(os.path.abspath(__file__))
 OUTDIR = os.path.join(DIR, "gpu_usage")
 SUMMARY_CSV = os.path.join(OUTDIR, "gpu_monthly.csv")
@@ -36,8 +37,12 @@ SUMMARY_FIELDS = [
     "month", "qos", "gpu_limit", "hours_covered", "complete",
     "gpu_hours", "avg_gpus_in_use", "avg_frac_of_limit", "peak_gpus_in_use",
     "hours_at_limit", "frac_hours_at_limit", "gpu_hours_queued",
-    "n_gpu_jobs", "n_gpu_users", "data_start", "last_updated",
+    "n_gpu_jobs", "n_gpu_users", "data_start", "last_updated", "gpu_limit_avg",
 ]
+# gpu_limit: the QoS GPU limit at the end of the covered period. gpu_limit_avg: its
+# time-weighted average, which differs when an admin changed the limit mid-month
+# (avery: 34 -> 16 on 2026-12-08). "At the limit" compares with the limit in force
+# at each moment (qos_limits.py reads Slurm's change log).
 BY_USER_FIELDS = [
     "month", "qos", "user", "gpu_type", "gpu_hours", "gpu_hours_queued", "n_gpu_jobs",
 ]
@@ -69,13 +74,6 @@ def month_bounds(month):
     return int(time.mktime(start.timetuple())), int(time.mktime(end.timetuple()))
 
 
-def gpu_limit(qos):
-    out = subprocess.run([SACCTMGR, "-nP", "show", "qos", qos, "format=grptres"],
-                         capture_output=True, text=True).stdout
-    for item in out.strip().split(","):
-        if item.startswith("gres/gpu="):
-            return int(item.split("=")[1])
-    return 0
 
 
 def query_jobs(qos, t0, t1):
@@ -106,7 +104,8 @@ def summarize(qos, month, now):
     m0, m1 = month_bounds(month)
     t1 = min(m1, now)
     jobs, first_end = query_jobs(qos, m0, t1)
-    limit = gpu_limit(qos)
+    lim = qos_limits.get(qos)
+    limit_at = lambda t: qos_limits.value_at(lim, "gpu", t) or 0
 
     # Jobs end every few minutes, so a first end hours past the month start means
     # Slurm has already purged the beginning of this month.
@@ -130,29 +129,36 @@ def summarize(qos, month, now):
                 u["queued_sec"] += j["ngpus"] * (b - a)
                 queued_sec += j["ngpus"] * (b - a)
 
-    # Sweep job start/end events for peak concurrency and time spent at the limit.
+    # Sweep job start/end events for peak concurrency and time spent at the limit;
+    # limit changes are zero-size events so each stretch uses the limit then in force.
+    events += [(t, 0) for t, _ in lim["steps"].get("gpu", []) if data_start < t < t1]
     events.sort()
     cur = peak = 0
     at_limit_sec = 0
     prev_t = None
     for t, delta in events:
-        if prev_t is not None and limit and cur >= limit:
+        if prev_t is not None and limit_at(prev_t) and cur >= limit_at(prev_t):
             at_limit_sec += t - prev_t
         cur += delta
         peak = max(peak, cur)
         prev_t = t
+    # Time-weighted average limit over the covered period.
+    cuts = [data_start] + sorted(t for t, _ in lim["steps"].get("gpu", []) if data_start < t < t1) + [t1]
+    limit_sec = sum(limit_at(a) * (b - a) for a, b in zip(cuts, cuts[1:]))
+    limit = limit_at(t1 - 1)
 
     hours = (t1 - data_start) / 3600
     gpu_hours = gpu_sec / 3600
     avg = gpu_hours / hours if hours else 0
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    limit_avg = limit_sec / (t1 - data_start) if t1 > data_start else limit
     summary = {
-        "month": month, "qos": qos, "gpu_limit": limit,
+        "month": month, "qos": qos, "gpu_limit": limit, "gpu_limit_avg": round(limit_avg, 2),
         "hours_covered": round(hours, 1),
         "complete": int(t1 == m1 and data_start == m0),
         "gpu_hours": round(gpu_hours, 1),
         "avg_gpus_in_use": round(avg, 2),
-        "avg_frac_of_limit": round(avg / limit, 3) if limit else "",
+        "avg_frac_of_limit": round(avg / limit_avg, 3) if limit_avg else "",
         "peak_gpus_in_use": peak,
         "hours_at_limit": round(at_limit_sec / 3600, 1),
         "frac_hours_at_limit": round(at_limit_sec / 3600 / hours, 3) if hours else 0,

@@ -51,18 +51,34 @@ observables = [
         "ReqMem",
         "NNodes",
         ]
-# Per-QoS resource limits (threshold lines drawn on the plots).
-# ReqMem is in GB to match the computed ReqMem column below.
-qos_thresholds = {
-        "avery"     : {"NCPUS": 430,  "NGPUS": 34, "ReqMem": 3359,  "NNodes": 0},
-        "avery-b"   : {"NCPUS": 3870, "NGPUS": 0,  "ReqMem": 30234, "NNodes": 0},
-        "p.chang"   : {"NCPUS": 16,   "NGPUS": 9,  "ReqMem": 125,   "NNodes": 0},
-        "p.chang-b" : {"NCPUS": 144,  "NGPUS": 0,  "ReqMem": 1125,  "NNodes": 0},
-        "cmsdata"   : {"NCPUS": 6774, "NGPUS": 0,  "ReqMem": 52922, "NNodes": 0},
-        "cmsdata-b" : {"NCPUS": 15000,"NGPUS": 0,  "ReqMem": 117188,"NNodes": 0},
-        }
-# Unknown QoS: no threshold lines (all zeros).
-thresholds = qos_thresholds.get(qos, {"NCPUS": 0, "NGPUS": 0, "ReqMem": 0, "NNodes": 0})
+# QoS group limits (the red limit lines), read from Slurm on every run, with their
+# history from Slurm's change log so a line steps on the day an admin changed it
+# (see qos_limits.py). ReqMem is in GB to match the computed ReqMem column below.
+# A QoS with no limit on something (0) gets no line.
+import qos_limits
+qos_lim = qos_limits.get(qos)
+LIMIT_KEY = {"NCPUS": "cpu", "NGPUS": "gpu", "ReqMem": "mem_gb"}
+thresholds = {obs: qos_lim["now"][key] for obs, key in LIMIT_KEY.items()}
+thresholds["NNodes"] = 0
+
+def limit_series(observable, times):
+    """Limit in force at each time (0 = none/unknown)."""
+    key = LIMIT_KEY.get(observable)
+    return [(qos_limits.value_at(qos_lim, key, t) or 0) if key else 0 for t in times]
+
+def limit_steps(observable):
+    """[[iso time, limit], ...]: the limit at the window start, then each change in the window."""
+    key = LIMIT_KEY.get(observable)
+    if not key:
+        return []
+    ts = [from_time] + [t for t, _ in qos_lim["steps"].get(key, []) if from_time < t <= to_time]
+    iso = lambda t: datetime.datetime.fromtimestamp(t, eastern_timezone).strftime('%Y-%m-%dT%H:%M:%S%z')
+    out = []
+    for t in ts:
+        v = qos_limits.value_at(qos_lim, key, t)
+        if v is not None and (not out or out[-1][1] != v):
+            out.append([iso(t), v])
+    return out
 nicenames = {
         "NCPUS" : "# of CPUs",
         "NGPUS" : "# of GPUs",
@@ -209,6 +225,10 @@ def array_tasks(jobid):
     return max(n, 1)
 
 now_ts = int(time.time())
+# A running job's End is Start + elapsed when sacct ran, a little before now_ts, so the
+# snapshot taken exactly at now_ts would count no running jobs at all: keep them running.
+running = (df["Start"] > 0) & (df["EndRaw"] == 0)
+df.loc[running, "End"] = np.maximum(df.loc[running, "End"], now_ts + 1)
 never_started = (df["Start"] == 0).to_numpy()
 pend_stop = np.where(~never_started, df["Start"], np.where(is_pending, now_ts, df["EndRaw"]))
 pmask = ((df["Eligible"] > 0) & (pend_stop > df["Eligible"]) & (pend_stop > from_time)).to_numpy()
@@ -353,6 +373,7 @@ for observable in observables:
     df['Total'] = df[users].sum(axis=1)
     max_value = df[['Total'] + users].max().max() if len(users) > 0 else 0
     threshold_value = thresholds[observable]
+    limit_line = limit_series(observable, time_idxs)
 
     # Create the stacked area plot
     plt.figure(figsize=(10, 6))
@@ -373,8 +394,8 @@ for observable in observables:
     plt.xticks(rotation=45)
 
     # Add a threshold line of maximum usage
-    if threshold_value != 0:
-        plt.axhline(y=threshold_value, color='red', linestyle='--', label=f'Threshold ({threshold_value})')
+    if any(limit_line):
+        plt.step(df.index, limit_line, where='post', color='red', linestyle='--', label=f'Limit (now {threshold_value})')
 
     plt.tight_layout()
 
@@ -526,6 +547,7 @@ json_data = {
     "observables": json_observables,
     **snapshot_json(SNAPSHOT_TIERS[0][0]),
     "thresholds": {shortnames[k]: v for k, v in thresholds.items()},
+    "threshold_steps": {shortnames[k]: limit_steps(k) for k in thresholds},
     "nice_names": {shortnames[k]: v for k, v in nicenames.items()},
     "gpu_types": gpu_type_observables,
     "user_colors": user_colors,
