@@ -71,7 +71,7 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   toggle switches the tables and charts between every user's jobs and ours (our GPUs in
   use, jobs held by our own caps, our QoS caps in the note); the bottom jobs table is
   always ours. See "GPU Weather" below
-- Dark mode (persisted in browser)
+- Dark mode, the time range and the selected tab are remembered in the browser across reloads
 - Hidden presentation styles: the faint dot at the right end of the header cycles Standard → HUD
   (holographic cyan) → Terminal (green-phosphor CRT). Each adds, from data already on the page:
   - a ticker under the tabs with every QoS (CPU/GPU vs limit, change in 24 h, queue, "Near cap" /

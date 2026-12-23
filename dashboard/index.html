@@ -1144,11 +1144,18 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   const lastUpdatedEl = document.getElementById('last-updated');
   const statusBar = document.getElementById('status-bar');
 
-  // Tab switching
+  // Tab switching. The tab chosen comes back on reload (a saved name that no
+  // longer has a tab is ignored).
+  const savedTab = localStorage.getItem('currentTab');
+  if ([...tabs].some(t => t.dataset.tab === savedTab)) {
+    currentTab = savedTab;
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === savedTab));
+  }
   tabs.forEach(t => t.addEventListener('click', () => {
     tabs.forEach(x => x.classList.remove('active'));
     t.classList.add('active');
     currentTab = t.dataset.tab;
+    localStorage.setItem('currentTab', currentTab);
     renderQoS();
   }));
 
