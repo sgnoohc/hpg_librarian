@@ -219,6 +219,11 @@ def main():
     for qos in qos_list:
         for month in months:
             s, rows = summarize(qos, month, now)
+            # A month before the QoS had any GPU limit, with no GPU jobs (e.g. cms.users before
+            # it was created): nothing to record.
+            if not s["gpu_limit_avg"] and not s["n_gpu_jobs"]:
+                print(f"{month} {qos}: no GPU limit and no GPU jobs, skipped")
+                continue
             # Never let a purge-truncated recompute clobber a month logged in full.
             if (month, qos) in complete and not s["complete"]:
                 print(f"{month} {qos}: keeping existing complete row (Slurm data now partial)")

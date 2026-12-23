@@ -2,7 +2,7 @@
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 LOG=$HOME/scron/logs/testlogs.txt
-QOS_LIST="avery avery-b p.chang p.chang-b cmsdata cmsdata-b"
+QOS_LIST="avery avery-b cms.users cms.users-b p.chang p.chang-b cmsdata cmsdata-b"
 
 # One run at a time: the watchdog's fallback run (librarian-fallback) and the
 # cron run can overlap. A killed run releases the lock with its process.
@@ -20,7 +20,7 @@ for q in $QOS_LIST; do
 done
 # Permanent monthly GPU log (Slurm purges jobs after ~6 months); refresh every 6h.
 if [ -z "$(find gpu_usage/gpu_monthly.csv -mmin -360 2>/dev/null)" ]; then
-    ./gpu_monthly.py >> $HOME/scron/logs/gpu_monthly.log 2>&1
+    ./gpu_monthly.py --qos avery,cms.users >> $HOME/scron/logs/gpu_monthly.log 2>&1
 fi
 # Cluster-wide GPU "weather": every GPU job's submit/start/end (all users) and
 # the GPUs in use / queue right now -> gpu_weather/gpu_weather.json.
