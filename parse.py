@@ -298,13 +298,16 @@ for line in sq.splitlines():
     t = dict(kv.split("=", 1) for kv in tres.split(",") if "=" in kv)
     gpus = int(t.get("gres/gpu") or sum(int(v) for k, v in t.items() if k.startswith("gres/gpu:")))
     u = pending_now.setdefault(user, {"jobs": 0, "NCPUS": 0, "NGPUS": 0, "MEMORY": 0.0, "reasons": {},
-                                      "gpu_types": {}})
+                                      "gpu_types": {}, "gpu_jobs": 0, "gpu_reasons": {}})
     u["jobs"] += 1
     u["NCPUS"] += int(t.get("cpu", 0))
     u["NGPUS"] += gpus
     if gpus:
         gt = gpu_type(tres, partition=partition)
         u["gpu_types"][gt] = u["gpu_types"].get(gt, 0) + gpus
+        # Why the GPU jobs wait, in GPUs ("reasons" also counts the user's CPU jobs).
+        u["gpu_jobs"] += 1
+        u["gpu_reasons"][reason] = u["gpu_reasons"].get(reason, 0) + gpus
     u["MEMORY"] += mem_gb(t.get("mem", "0"))
     u["reasons"][reason] = u["reasons"].get(reason, 0) + 1
 for u in pending_now.values():
