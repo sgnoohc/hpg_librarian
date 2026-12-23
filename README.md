@@ -19,7 +19,7 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
 - Hover for per-user values at any timestamp
 - Click legend entries to toggle users on/off
 - Zoom/pan with built-in Plotly toolbar
-- Tabs to switch between QoS groups: avery, avery-b, p.chang, p.chang-b, cmsdata, cmsdata-b
+- Tabs to switch between QoS groups: avery, avery-b, cms.users, cms.users-b, p.chang, p.chang-b, cmsdata, cmsdata-b
 - Time range presets (6h, 12h, 24h, 3d, 7d, 14d, 30d) and custom date picker
 - Averaged (hourly bins, 30 days) or Snapshot (instantaneous) mode. Snapshot is sampled
   every 10 min over 30 days by default (part of `data_<qos>.json`, so the first view is
@@ -65,13 +65,25 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   always ours. See "GPU Weather" below
 - Dark mode (persisted in browser)
 - Hidden presentation styles: the faint dot at the right end of the header cycles Standard → HUD
-  (holographic cyan) → Terminal (green-phosphor CRT). Each adds an animated deck drawn from the
-  current tab's data: a rotating globe linking HiPerGator to CERN and Fermilab (drag to spin), gauges
-  of use vs the QoS limits (or cluster GPU capacity on the GPU weather tab), a radar with a blip per
-  user, a GPU/CPU slot grid lit by user, an oscilloscope of the last 48 h and a telemetry feed; plus a
-  moving background, chart sweeps and (HUD) a cursor reticle. The charts keep the dark palette. One
-  ~30 fps loop runs only while a style is on and the tab is visible; reduced-motion users get still
-  frames. The fonts load from Google Fonts only when a style is switched on.
+  (holographic cyan) → Terminal (green-phosphor CRT). Each adds, from data already on the page:
+  - a ticker under the tabs with every QoS (CPU/GPU vs limit, change in 24 h, queue, "Near cap" /
+    "At cap" tags) and each GPU type (in use, waiting jobs, median wait);
+  - six KPI tiles that count up, with a sparkline and a bar towards the limit (QoS: CPUs, GPUs or
+    running jobs, memory, jobs waiting, active users, CPU-hours in 24 h; GPU weather: GPUs in use,
+    free, waiting for GPUs, held by group caps, jobs started in 24 h, B200 median wait);
+  - twelve animated panels, numbered, each with a header readout that shows the value under the
+    pointer: a globe linking HiPerGator to CERN and Fermilab (drag to spin), gauges vs the limits,
+    a radar of running users, a slot grid, a 48/72 h oscilloscope, a telemetry feed, a 30-day ×
+    24-hour load heat map, isometric towers of daily CPU-/GPU-hours, a ring of who holds the limit
+    (GPU weather: why queued GPUs wait), a constellation sized by 7-day use with queued jobs as
+    orbiting dots, a flow from users (GPU types) to running or each pending reason, and small
+    multiples of the top users over 30 days (GPU weather: wait by job size, median to 90%).
+  The charts are restyled on the way to Plotly (translucent fills with bright edges, dotted grids,
+  the style's font) using one series palette for both styles, checked with the dataviz palette
+  validator against both style surfaces; each user keeps their hue. One loop (~33 fps HUD, ~22 fps
+  Terminal) runs only while a style is on and the tab is visible; slow panels redraw every 2nd or
+  3rd frame and panels off screen not at all. Reduced-motion users get still frames. The fonts load
+  from Google Fonts only when a style is switched on.
 - Auto-refreshes data every 5 minutes
 
 ## Prerequisites
@@ -289,7 +301,7 @@ Slurm purges job records after ~6 months and the dashboard only shows 30 days, s
 - `gpu_usage/gpu_monthly_by_user.csv`: GPU-hours, queued GPU-hours and job count per
   user and GPU type.
 
-`run.sh` recomputes the current and previous month every 6 hours; older rows are
+`run.sh` recomputes the current and previous month for `avery` and `cms.users` every 6 hours; older rows are
 never touched, and a complete month is never overwritten by purge-truncated data.
 Both CSVs are also published to GitHub Pages under `gpu_usage/`.
 

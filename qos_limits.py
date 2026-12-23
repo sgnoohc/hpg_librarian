@@ -124,7 +124,7 @@ def value_at(lim, key, t):
 
 
 if __name__ == "__main__":
-    for q in sys.argv[1:] or ["avery", "avery-b", "p.chang", "p.chang-b", "cmsdata", "cmsdata-b"]:
+    for q in sys.argv[1:] or ["avery", "avery-b", "cms.users", "cms.users-b", "p.chang", "p.chang-b", "cmsdata", "cmsdata-b"]:
         lim = get(q)
         print(f"{q}: now {lim['now']}")
         for key, st in lim["steps"].items():

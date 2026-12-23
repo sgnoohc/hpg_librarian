@@ -439,7 +439,7 @@ html[data-skin="hud"] .boot-text {
   color: #eafcff; text-shadow: var(--glow); animation: hud-flick 1.4s linear both;
 }
 @keyframes hud-flick { 0% { opacity: 0; } 12% { opacity: 1; } 16% { opacity: 0.2; } 20%, 100% { opacity: 1; } }
-html.skin-booting[data-skin="hud"] :is(.deck-panel, .chart-container, .table-section, .controls, .tabs) {
+html.skin-booting[data-skin="hud"] :is(.deck-panel, .kpi, .skin-ticker, .chart-container, .table-section, .controls, .tabs) {
   animation: hud-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: calc(0.35s + var(--i, 0) * 60ms);
 }
@@ -548,26 +548,31 @@ html[data-skin="terminal"] .skin-boot.on {
   color: var(--text); text-shadow: var(--glow);
   animation: skin-fade 2.4s ease-in forwards;
 }
-html.skin-booting[data-skin="terminal"] :is(.deck-panel, .chart-container, .table-section, .controls, .tabs) {
+html.skin-booting[data-skin="terminal"] :is(.deck-panel, .kpi, .skin-ticker, .chart-container, .table-section, .controls, .tabs) {
   animation: term-in 0.4s steps(3) both;
   animation-delay: calc(1.2s + var(--i, 0) * 50ms);
 }
 @keyframes term-in { from { opacity: 0; } to { opacity: 1; } }
-/* ---- Animated deck, background, chart sweeps and cursor (presentation styles only) ---- */
-.skin-deck, .skin-clock, .skin-cursor, .skin-bg, .skin-scan { display: none; }
+/* ---- Animated deck, KPI strip, ticker, background, chart sweeps and cursor (presentation styles only) ---- */
+.skin-deck, .skin-kpis, .skin-ticker, .skin-clock, .skin-cursor, .skin-bg, .skin-scan { display: none; }
 html[data-skin] .skin-bg { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
 html[data-skin] .skin-deck {
-  display: grid; gap: 12px; padding: 14px 24px 6px;
+  display: grid; gap: 12px; padding: 12px 24px 6px;
   grid-template-columns: 1.25fr 1fr 1fr 1fr;
-  grid-template-rows: 190px 190px;
-  grid-template-areas: "globe gauges gauges radar" "globe matrix scope feed";
+  grid-template-rows: 190px 190px 216px 216px;
+  grid-template-areas: "globe gauges gauges radar" "globe matrix scope feed" "heat heat skyline donut" "orbits flow flow lanes";
+}
+html[data-skin] .skin-kpis {
+  display: grid; gap: 12px; padding: 14px 24px 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 @media (max-width: 1100px) {
   html[data-skin] .skin-deck {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: 260px 190px 190px 190px;
-    grid-template-areas: "globe radar" "gauges gauges" "matrix scope" "feed feed";
+    grid-template-rows: 260px 190px 190px 190px 216px 216px 216px 216px;
+    grid-template-areas: "globe radar" "gauges gauges" "matrix scope" "feed feed" "heat heat" "skyline donut" "orbits lanes" "flow flow";
   }
+  html[data-skin] .skin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .deck-globe { grid-area: globe; }
 .deck-gauges { grid-area: gauges; }
@@ -575,13 +580,22 @@ html[data-skin] .skin-deck {
 .deck-matrix { grid-area: matrix; }
 .deck-scope { grid-area: scope; }
 .deck-feed-panel { grid-area: feed; }
+.deck-heat { grid-area: heat; }
+.deck-skyline { grid-area: skyline; }
+.deck-donut { grid-area: donut; }
+.deck-orbits { grid-area: orbits; }
+.deck-flow { grid-area: flow; }
+.deck-lanes { grid-area: lanes; }
 html[data-skin] .deck-panel { position: relative; min-width: 0; }
 html[data-skin] .deck-panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 html[data-skin] .deck-globe canvas { cursor: grab; touch-action: none; }
 html[data-skin] .deck-globe canvas:active { cursor: grabbing; }
-html[data-skin] .deck-label { position: absolute; top: 8px; left: 12px; z-index: 2; pointer-events: none; white-space: nowrap; }
+html[data-skin] .deck-head { position: absolute; z-index: 2; pointer-events: none; display: flex; align-items: center; white-space: nowrap; }
+html[data-skin] .deck-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; flex: 0 1 auto; }
+html[data-skin] .deck-label { overflow: hidden; text-overflow: ellipsis; }
+html[data-skin] .deck-meta { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 html[data-skin] .deck-feed {
-  position: absolute; inset: 30px 12px 10px; overflow: hidden;
+  position: absolute; inset: 34px 14px 10px; overflow: hidden;
   display: flex; flex-direction: column; justify-content: flex-end; line-height: 1.5;
 }
 .feed-line { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.6; }
@@ -592,32 +606,97 @@ html[data-skin] .skin-clock { display: inline; }
 html[data-skin] .skin-scan { display: block; position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 html[data-skin] .skin-scan::before { content: ""; position: absolute; inset: 0; }
 @keyframes deck-blink { 50% { opacity: 0.2; } }
-
-/* HUD deck */
-html[data-skin="hud"] .deck-panel {
-  background: linear-gradient(180deg, rgba(0, 214, 255, 0.08), rgba(0, 214, 255, 0.015)), rgba(3, 12, 20, 0.78);
-  border: 1px solid rgba(0, 214, 255, 0.24);
-  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
-  box-shadow: inset 0 0 34px rgba(0, 214, 255, 0.07);
+/* KPI tiles */
+.kpi { position: relative; height: 92px; padding: 11px 14px 0; overflow: hidden; }
+.kpi-head { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.kpi-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kpi-delta { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.kpi-num, .kpi-unit { flex: none; }
+.kpi-val { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 7px; margin-top: 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kpi canvas { position: absolute; left: 0; right: 0; bottom: 3px; width: 100%; height: 34px; display: block; }
+.kpi-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; }
+.kpi-bar i { display: block; height: 100%; width: 0; transition: width 1.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Ticker: every tab at a glance, scrolling; hover pauses it */
+html[data-skin] .skin-ticker {
+  display: block; position: relative; overflow: hidden; height: 30px; white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
 }
-html[data-skin="hud"] .deck-panel::after {   /* the cut corners get their own edge lines */
-  content: ""; position: absolute; inset: 0; pointer-events: none;
+.ticker-track { display: inline-flex; align-items: center; height: 100%; animation: ticker-roll var(--dur, 60s) linear infinite; will-change: transform; }
+.skin-ticker:hover .ticker-track { animation-play-state: paused; }
+@keyframes ticker-roll { to { transform: translateX(-50%); } }
+.tk { display: inline-flex; align-items: center; gap: 16px; padding: 0 26px 0 0; margin-right: 26px; }
+.tk-i { display: inline-flex; align-items: baseline; gap: 6px; }
+.tk-d { font-size: 0.85em; opacity: 0.8; }
+.tk-st { padding: 1px 5px; font-size: 0.72em; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* HUD deck: chamfered glass panels with a header rail */
+html[data-skin="hud"] :is(.deck-panel, .kpi) {
   background:
-    linear-gradient(225deg, transparent 10.5px, rgba(0, 214, 255, 0.7) 11px, transparent 12px) top right / 18px 18px no-repeat,
-    linear-gradient(45deg, transparent 10.5px, rgba(0, 214, 255, 0.7) 11px, transparent 12px) bottom left / 18px 18px no-repeat;
+    linear-gradient(180deg, rgba(0, 214, 255, 0.075), rgba(0, 214, 255, 0.012) 45%),
+    rgba(3, 12, 20, 0.84);
+  border: 1px solid rgba(0, 214, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(170, 240, 255, 0.1), inset 0 0 34px rgba(0, 214, 255, 0.045);
+}
+/* Corner brackets, the same mark the chart frames use. (Not a clip-path chamfer: clipping a panel
+   whose canvas redraws every frame makes the browser repaint the whole panel each time.) */
+html[data-skin="hud"] :is(.deck-panel, .kpi)::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none; z-index: 3;
+  --c: rgba(0, 214, 255, 0.85);
+  background:
+    linear-gradient(var(--c), var(--c)) top right / 12px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 2px 12px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 12px 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 2px 12px no-repeat;
+}
+html[data-skin] :is(.deck-panel, .kpi) canvas { will-change: transform; }
+html[data-skin="hud"] .deck-head {
+  top: 0; left: 0; right: 0; height: 28px; gap: 10px; padding: 0 16px 0 10px;
+  border-bottom: 1px solid rgba(0, 214, 255, 0.12);
+  background: linear-gradient(90deg, rgba(0, 214, 255, 0.11), rgba(0, 214, 255, 0.02) 55%, transparent);
+}
+html[data-skin="hud"] .deck-head::after {
+  content: ""; position: absolute; left: 10px; bottom: -1px; width: 30px; height: 1px;
+  background: var(--accent); box-shadow: 0 0 6px var(--accent);
+}
+html[data-skin="hud"] .deck-idx {
+  font: 700 0.5rem/1 'Orbitron', sans-serif; letter-spacing: 0.05em; color: #02121c;
+  background: var(--accent); padding: 3px 4px 2px; box-shadow: 0 0 8px rgba(0, 214, 255, 0.45);
 }
 html[data-skin="hud"] .deck-label {
-  font-family: 'Orbitron', sans-serif; font-size: 0.56rem; letter-spacing: 0.2em;
-  text-transform: uppercase; color: var(--text-secondary);
+  font: 500 0.58rem/1 'Orbitron', sans-serif; letter-spacing: 0.17em; text-transform: uppercase; color: #b9eefb;
 }
-html[data-skin="hud"] .deck-label::before {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px;
-  background: var(--accent); box-shadow: var(--glow); animation: deck-blink 1.6s steps(1) infinite;
+html[data-skin="hud"] .deck-meta {
+  padding-left: 14px; font: 600 0.74rem/1 'Rajdhani', sans-serif; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text-secondary);
 }
 html[data-skin="hud"] .deck-feed { font-family: 'Rajdhani', sans-serif; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.04em; color: var(--text); }
 html[data-skin="hud"] .feed-line.hot { color: #ffb547; }
 html[data-skin="hud"] .feed-line.red { color: #ff6b6b; text-shadow: 0 0 6px rgba(255, 77, 77, 0.6); }
 html[data-skin="hud"] .feed-line.deco { color: var(--text-secondary); }
+html[data-skin="hud"] .kpi-label { font: 500 0.54rem/1.2 'Orbitron', sans-serif; letter-spacing: 0.15em; text-transform: uppercase; color: #9fd7e7; }
+html[data-skin="hud"] .kpi-delta { font: 600 0.72rem/1 'Rajdhani', sans-serif; letter-spacing: 0.03em; color: var(--text-secondary); }
+html[data-skin="hud"] .kpi-num {
+  font: 700 1.5rem/1 'Orbitron', sans-serif; letter-spacing: 0.02em; color: #effdff;
+  text-shadow: 0 0 12px rgba(0, 214, 255, 0.55);
+}
+html[data-skin="hud"] .kpi-unit { font: 600 0.82rem/1 'Rajdhani', sans-serif; letter-spacing: 0.04em; color: var(--text-secondary); }
+html[data-skin="hud"] .kpi-bar { background: rgba(0, 214, 255, 0.1); }
+html[data-skin="hud"] .kpi-bar i { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+html[data-skin="hud"] .kpi-bar i.hot { background: #ffb547; box-shadow: 0 0 8px #ffb547; }
+html[data-skin="hud"] .kpi-bar i.red { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
+html[data-skin="hud"] .skin-ticker {
+  border-bottom: 1px solid rgba(0, 214, 255, 0.14);
+  background: linear-gradient(180deg, rgba(0, 214, 255, 0.05), rgba(0, 214, 255, 0.01));
+  font: 600 0.82rem/1 'Rajdhani', sans-serif; letter-spacing: 0.04em; color: var(--text-secondary);
+}
+html[data-skin="hud"] .tk b { font: 600 0.56rem/1 'Orbitron', sans-serif; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); text-shadow: var(--glow); }
+html[data-skin="hud"] .tk { border-right: 1px solid rgba(0, 214, 255, 0.14); }
+html[data-skin="hud"] .tk-v { color: #e6fbff; }
+html[data-skin="hud"] .tk-st.hot { background: #ffb547; color: #1a0f00; }
+html[data-skin="hud"] .tk-st.red { background: #ff4d4d; color: #fff; }
+html[data-skin="hud"] .controls { margin: 8px 24px 0; padding: 9px 14px; border-left: 2px solid rgba(0, 214, 255, 0.75); background: linear-gradient(90deg, rgba(0, 214, 255, 0.07), transparent 70%); }
+html[data-skin="hud"] .controls + .controls { margin-top: 2px; }
 html[data-skin="hud"] .skin-clock {
   font-family: 'Orbitron', sans-serif; font-size: 0.95rem; font-weight: 700; letter-spacing: 0.18em;
   color: #eafcff; text-shadow: var(--glow);
@@ -662,14 +741,40 @@ html[data-skin="terminal"] .deck-panel {
   background: #050c06; border: 1px solid var(--border);
   box-shadow: inset 0 0 26px rgba(130, 255, 150, 0.06), 0 0 14px -6px rgba(130, 255, 150, 0.45);
 }
-html[data-skin="terminal"] .deck-label {
-  top: -0.75em; left: 10px; padding: 0 6px; background: #040804;
-  font-family: 'VT323', monospace; font-size: 1.05rem; line-height: 1.2; text-transform: uppercase;
-  color: var(--amber); text-shadow: 0 0 4px rgba(255, 176, 46, 0.55);
+html[data-skin="terminal"] .deck-head {
+  top: -0.72em; left: 10px; right: 10px; justify-content: space-between; gap: 12px;
+  font-family: 'VT323', monospace; font-size: 1.05rem; line-height: 1.2;
 }
-html[data-skin="terminal"] .deck-label::before { content: "\2524 "; color: var(--text-secondary); }
-html[data-skin="terminal"] .deck-label::after { content: " \251C"; color: var(--text-secondary); }
-html[data-skin="terminal"] .deck-feed { inset: 16px 12px 8px; font-size: 0.76rem; }
+html[data-skin="terminal"] :is(.deck-title, .deck-meta) { background: #040804; padding: 0 6px; }
+html[data-skin="terminal"] .deck-title::before { content: "\2524"; color: var(--text-secondary); }
+html[data-skin="terminal"] .deck-title::after { content: "\251C"; color: var(--text-secondary); }
+html[data-skin="terminal"] .deck-idx { font-weight: 400; color: var(--text-secondary); }
+html[data-skin="terminal"] .deck-label { color: var(--amber); text-transform: uppercase; text-shadow: 0 0 4px rgba(255, 176, 46, 0.55); }
+html[data-skin="terminal"] .deck-meta { margin-left: 0; color: var(--text-secondary); text-transform: uppercase; font-size: 0.95rem; }
+html[data-skin="terminal"] .deck-feed { inset: 18px 12px 8px; font-size: 0.76rem; }
+html[data-skin="terminal"] .kpi {
+  background: #050c06; border: 1px solid var(--border);
+  box-shadow: inset 0 0 22px rgba(130, 255, 150, 0.05), 0 0 14px -6px rgba(130, 255, 150, 0.4);
+}
+html[data-skin="terminal"] .kpi-label {
+  font: 400 1.02rem/1 'VT323', monospace; letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--amber); text-shadow: 0 0 4px rgba(255, 176, 46, 0.5);
+}
+html[data-skin="terminal"] .kpi-delta { font-size: 0.72rem; color: var(--text-secondary); }
+html[data-skin="terminal"] .kpi-val { margin-top: 4px; }
+html[data-skin="terminal"] .kpi-num { font: 400 2.15rem/0.9 'VT323', monospace; color: var(--text); text-shadow: var(--glow); }
+html[data-skin="terminal"] .kpi-unit { font-size: 0.8rem; color: var(--text-secondary); }
+html[data-skin="terminal"] .kpi-bar { height: 3px; background: repeating-linear-gradient(90deg, rgba(130, 255, 150, 0.16) 0 6px, transparent 6px 8px); }
+html[data-skin="terminal"] .kpi-bar i { background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 8px); }
+html[data-skin="terminal"] .kpi-bar i.hot { background: repeating-linear-gradient(90deg, var(--amber) 0 6px, transparent 6px 8px); }
+html[data-skin="terminal"] .kpi-bar i.red { background: repeating-linear-gradient(90deg, #ff5c48 0 6px, transparent 6px 8px); }
+html[data-skin="terminal"] .skin-ticker { border-bottom: 1px dashed var(--border); font-size: 0.8rem; color: var(--text-secondary); text-transform: uppercase; }
+html[data-skin="terminal"] .tk b { font: 400 1.12rem/1 'VT323', monospace; color: var(--amber); text-shadow: 0 0 4px rgba(255, 176, 46, 0.5); }
+html[data-skin="terminal"] .tk b::before { content: "\25B8 "; color: var(--text-secondary); }
+html[data-skin="terminal"] .tk-v { color: var(--text); }
+html[data-skin="terminal"] .tk-st { border: 1px solid currentColor; }
+html[data-skin="terminal"] .tk-st.hot { color: var(--amber); }
+html[data-skin="terminal"] .tk-st.red { color: #ff5c48; }
 html[data-skin="terminal"] .feed-line.hot { color: var(--amber); }
 html[data-skin="terminal"] .feed-line.red { color: #ff5c48; }
 html[data-skin="terminal"] .feed-line.deco { color: var(--text-secondary); }
@@ -714,20 +819,37 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
 <div class="tabs">
   <button class="tab active" data-tab="avery">avery</button>
   <button class="tab" data-tab="avery-b">avery-b</button>
+  <button class="tab" data-tab="cms.users">cms.users</button>
+  <button class="tab" data-tab="cms.users-b">cms.users-b</button>
   <button class="tab" data-tab="p.chang">p.chang</button>
   <button class="tab" data-tab="p.chang-b">p.chang-b</button>
   <button class="tab" data-tab="cmsdata">cmsdata</button>
   <button class="tab" data-tab="cmsdata-b">cmsdata-b</button>
   <button class="tab" data-tab="gpu-weather">GPU weather</button>
 </div>
+<div class="skin-ticker" id="skin-ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
 <div class="stale-banner" id="stale-banner" role="status" hidden></div>
+<section class="skin-kpis" id="skin-kpis" aria-hidden="true">
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="0"></canvas><div class="kpi-bar"><i></i></div></div>
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="1"></canvas><div class="kpi-bar"><i></i></div></div>
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="2"></canvas><div class="kpi-bar"><i></i></div></div>
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="3"></canvas><div class="kpi-bar"><i></i></div></div>
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="4"></canvas><div class="kpi-bar"><i></i></div></div>
+  <div class="kpi"><div class="kpi-head"><span class="kpi-label"></span></div><div class="kpi-val"><span class="kpi-num"></span><span class="kpi-unit"></span><span class="kpi-delta"></span></div><canvas data-w="spark" data-k="5"></canvas><div class="kpi-bar"><i></i></div></div>
+</section>
 <section class="skin-deck" id="skin-deck" aria-hidden="true">
-  <div class="deck-panel deck-globe"><span class="deck-label" data-label="globe"></span><canvas data-w="globe"></canvas></div>
-  <div class="deck-panel deck-gauges"><span class="deck-label" data-label="gauges"></span><canvas data-w="gauges"></canvas></div>
-  <div class="deck-panel deck-radar"><span class="deck-label" data-label="radar"></span><canvas data-w="radar"></canvas></div>
-  <div class="deck-panel deck-matrix"><span class="deck-label" data-label="matrix"></span><canvas data-w="matrix"></canvas></div>
-  <div class="deck-panel deck-scope"><span class="deck-label" data-label="scope"></span><canvas data-w="scope"></canvas></div>
-  <div class="deck-panel deck-feed-panel"><span class="deck-label">Telemetry</span><div class="deck-feed" id="deck-feed"></div></div>
+  <div class="deck-panel deck-globe"><div class="deck-head"><span class="deck-title"><b class="deck-idx">01</b><span class="deck-label" data-label="globe"></span></span><span class="deck-meta" data-meta="globe"></span></div><canvas data-w="globe"></canvas></div>
+  <div class="deck-panel deck-gauges"><div class="deck-head"><span class="deck-title"><b class="deck-idx">02</b><span class="deck-label" data-label="gauges"></span></span><span class="deck-meta" data-meta="gauges"></span></div><canvas data-w="gauges"></canvas></div>
+  <div class="deck-panel deck-radar"><div class="deck-head"><span class="deck-title"><b class="deck-idx">03</b><span class="deck-label" data-label="radar"></span></span><span class="deck-meta" data-meta="radar"></span></div><canvas data-w="radar"></canvas></div>
+  <div class="deck-panel deck-matrix"><div class="deck-head"><span class="deck-title"><b class="deck-idx">04</b><span class="deck-label" data-label="matrix"></span></span><span class="deck-meta" data-meta="matrix"></span></div><canvas data-w="matrix"></canvas></div>
+  <div class="deck-panel deck-scope"><div class="deck-head"><span class="deck-title"><b class="deck-idx">05</b><span class="deck-label" data-label="scope"></span></span><span class="deck-meta" data-meta="scope"></span></div><canvas data-w="scope"></canvas></div>
+  <div class="deck-panel deck-feed-panel"><div class="deck-head"><span class="deck-title"><b class="deck-idx">06</b><span class="deck-label" data-label="feed"></span></span><span class="deck-meta" data-meta="feed"></span></div><div class="deck-feed" id="deck-feed"></div></div>
+  <div class="deck-panel deck-heat"><div class="deck-head"><span class="deck-title"><b class="deck-idx">07</b><span class="deck-label" data-label="heat"></span></span><span class="deck-meta" data-meta="heat"></span></div><canvas data-w="heat"></canvas></div>
+  <div class="deck-panel deck-skyline"><div class="deck-head"><span class="deck-title"><b class="deck-idx">08</b><span class="deck-label" data-label="skyline"></span></span><span class="deck-meta" data-meta="skyline"></span></div><canvas data-w="skyline"></canvas></div>
+  <div class="deck-panel deck-donut"><div class="deck-head"><span class="deck-title"><b class="deck-idx">09</b><span class="deck-label" data-label="donut"></span></span><span class="deck-meta" data-meta="donut"></span></div><canvas data-w="donut"></canvas></div>
+  <div class="deck-panel deck-orbits"><div class="deck-head"><span class="deck-title"><b class="deck-idx">10</b><span class="deck-label" data-label="orbits"></span></span><span class="deck-meta" data-meta="orbits"></span></div><canvas data-w="orbits"></canvas></div>
+  <div class="deck-panel deck-flow"><div class="deck-head"><span class="deck-title"><b class="deck-idx">11</b><span class="deck-label" data-label="flow"></span></span><span class="deck-meta" data-meta="flow"></span></div><canvas data-w="flow"></canvas></div>
+  <div class="deck-panel deck-lanes"><div class="deck-head"><span class="deck-title"><b class="deck-idx">12</b><span class="deck-label" data-label="lanes"></span></span><span class="deck-meta" data-meta="lanes"></span></div><canvas data-w="lanes"></canvas></div>
 </section>
 
 <div id="qos-section">
@@ -924,6 +1046,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   const DATA_FILES = {
     'avery': 'data_avery.json',
     'avery-b': 'data_avery-b.json',
+    'cms.users': 'data_cms.users.json',
+    'cms.users-b': 'data_cms.users-b.json',
     'p.chang': 'data_p.chang.json',
     'p.chang-b': 'data_p.chang-b.json',
     'cmsdata': 'data_cmsdata.json',
@@ -963,7 +1087,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
 
   // Elements
   const tabs = document.querySelectorAll('.tab');
-  const rangeBtns = document.querySelectorAll('.range-btn');
+  // [data-hours]: the GPU weather tab's "show more" button shares the class.
+  const rangeBtns = document.querySelectorAll('.range-btn[data-hours]');
   const darkToggle = document.getElementById('dark-toggle');
   const lastUpdatedEl = document.getElementById('last-updated');
   const statusBar = document.getElementById('status-bar');
@@ -985,6 +1110,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     customEnd = null;
     document.getElementById('date-start').value = '';
     document.getElementById('date-end').value = '';
+    saveRange();
     renderQoS();
   }));
 
@@ -996,6 +1122,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     customStart = startVal ? new Date(startVal) : null;
     customEnd = endVal ? new Date(endVal) : null;
     rangeBtns.forEach(x => x.classList.remove('active'));
+    saveRange();
     renderQoS();
   });
 
@@ -1007,8 +1134,31 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     rangeBtns.forEach(x => x.classList.remove('active'));
     document.querySelector('.range-btn[data-hours="720"]').classList.add('active');
     currentHours = 720;
+    saveRange();
     renderQoS();
   });
+
+  // The last time range chosen (a preset, or From/To dates) comes back on reload.
+  // Saved only when you pick one, so the snapshot-window clamp doesn't overwrite it.
+  function saveRange() {
+    const from = document.getElementById('date-start').value, to = document.getElementById('date-end').value;
+    localStorage.setItem('timeRange', JSON.stringify(customStart || customEnd ? { from, to } : { hours: currentHours }));
+  }
+  (function restoreRange() {
+    let r = null;
+    try { r = JSON.parse(localStorage.getItem('timeRange')); } catch (e) { /* ignore a bad value */ }
+    if (!r) return;
+    if (r.from || r.to) {
+      document.getElementById('date-start').value = r.from || '';
+      document.getElementById('date-end').value = r.to || '';
+      customStart = r.from ? new Date(r.from) : null;
+      customEnd = r.to ? new Date(r.to) : null;
+      rangeBtns.forEach(x => x.classList.remove('active'));
+    } else if ([...rangeBtns].some(b => parseInt(b.dataset.hours) === r.hours)) {
+      currentHours = r.hours;
+      rangeBtns.forEach(x => x.classList.toggle('active', parseInt(x.dataset.hours) === currentHours));
+    }
+  })();
 
   // Snapshot / Averaged toggle
   const modeAvgBtn = document.getElementById('mode-averaged');
@@ -1169,10 +1319,10 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   // Fixed color per GPU type, shared by the time series and monthly charts.
   function gpuTypeColor(type) {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const series = seriesFor(dark);
     if (type === 'L4') return series[0];
     if (type === 'B200') return series[1];
-    return dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    return otherFor(dark);
   }
 
   // Sum a per-user series over users, for indices [startIdx, endIdx).
@@ -1249,11 +1399,71 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let skin = SKINS.includes(localStorage.getItem('skin')) ? localStorage.getItem('skin') : '';
 
-  // Charts take the style's font as layout.font.family (titles, ticks, legends and
-  // hover labels inherit it), so Plotly measures the text it actually draws.
+  // In a style every chart is restyled on its way to Plotly (the render code is unchanged):
+  // the style's font (titles, ticks, legends and hovers inherit layout.font.family, so Plotly
+  // measures the text it draws), translucent fills with a bright edge in the same color,
+  // dotted grids, left-aligned display-font titles, a themed hover box, and the toolbar
+  // only on hover. Colors keep their identity: only alpha and edges change.
   const plotlyReact = Plotly.react.bind(Plotly);
+  function skinTraces(data) {
+    const fillA = skin === 'terminal' ? 0.42 : 0.5;
+    const tint = (x, a) => (typeof x === 'string' && x[0] === '#' ? 'rgba(' + hexToRgb(x) + ',' + a + ')' : x);
+    return (data || []).map(tr => {
+      if (!tr) return tr;
+      const t = Object.assign({}, tr);
+      if ((tr.stackgroup || tr.fill) && typeof tr.fillcolor === 'string' && tr.fillcolor[0] === '#') {
+        t.fillcolor = tint(tr.fillcolor, fillA);
+        if (tr.mode === 'none') t.mode = 'lines';
+        t.line = Object.assign({}, tr.line, { width: (tr.x || []).length > 250 ? 0.7 : 1.2, color: tr.fillcolor });
+      } else if (tr.type === 'bar' && tr.marker && !tr.marker.pattern) {
+        const c = tr.marker.color;
+        t.marker = Object.assign({}, tr.marker, {
+          color: Array.isArray(c) ? c.map(x => tint(x, 0.6)) : tint(c, 0.6),
+          line: { color: c, width: 1 },
+        });
+      } else if (tr.line && !tr.fill && !tr.stackgroup && (tr.line.width === undefined || tr.line.width > 0)) {
+        t.line = Object.assign({}, tr.line, { width: Math.max(1.8, tr.line.width || 0) });
+      }
+      return t;
+    });
+  }
+  function skinLayout(layout) {
+    const term = skin === 'terminal', rgb = term ? '139,245,154' : '0,214,255';
+    const L = Object.assign({}, layout);
+    L.font = Object.assign({ family: SKIN_FONTS[skin] }, layout.font);
+    const axis = a => a && Object.assign({}, a, {
+      griddash: 'dot', zeroline: false, showline: true, ticks: 'outside', ticklen: 3,
+      linecolor: 'rgba(' + rgb + ',0.3)', tickcolor: 'rgba(' + rgb + ',0.3)',
+      tickfont: Object.assign({}, a.tickfont, { size: 10 }),
+    });
+    L.xaxis = axis(layout.xaxis);
+    L.yaxis = axis(layout.yaxis);
+    if (layout.title) {
+      const t = typeof layout.title === 'string' ? { text: layout.title } : layout.title;
+      L.title = Object.assign({}, t, { x: 0.012, xanchor: 'left', font: Object.assign({}, t.font, {
+        family: term ? "VT323, 'Share Tech Mono', monospace" : "Orbitron, Rajdhani, sans-serif",
+        size: term ? 18 : 11.5, color: term ? '#ffb02e' : '#c9f6ff' }) });
+    }
+    L.legend = Object.assign({}, layout.legend, { font: Object.assign({}, (layout.legend || {}).font, { size: 10.5 }) });
+    L.hoverlabel = Object.assign({
+      bgcolor: term ? 'rgba(4,10,5,0.95)' : 'rgba(3,13,24,0.95)', bordercolor: 'rgb(' + rgb + ')',
+      font: { family: SKIN_FONTS[skin], color: term ? '#b9ffc3' : '#e6fbff', size: 12 },
+    }, layout.hoverlabel);
+    const red = term ? '255,92,72' : '255,77,77';
+    if (layout.shapes) L.shapes = layout.shapes.map(sh => (sh && sh.line && sh.line.color === 'red'
+      ? Object.assign({}, sh, { line: Object.assign({}, sh.line, { color: 'rgba(' + red + ',0.9)', width: 1.4 }) }) : sh));
+    if (layout.annotations) L.annotations = layout.annotations.map(an => (an && an.font && an.font.color === 'red'
+      ? Object.assign({}, an, { font: Object.assign({}, an.font, { color: 'rgb(' + red + ')', size: 10.5 }),
+                                bgcolor: term ? '#061008' : '#04111c', borderpad: 2 }) : an));
+    L.modebar = Object.assign({ bgcolor: 'rgba(0,0,0,0)', color: 'rgba(' + rgb + ',0.45)', activecolor: 'rgb(' + rgb + ')' }, layout.modebar);
+    return L;
+  }
   Plotly.react = (gd, data, layout, config) => {
-    if (skin && layout) layout = Object.assign({}, layout, { font: Object.assign({ family: SKIN_FONTS[skin] }, layout.font) });
+    if (skin && layout) {
+      data = skinTraces(data);
+      layout = skinLayout(layout);
+      config = Object.assign({}, config, { displayModeBar: 'hover' });
+    }
     return plotlyReact(gd, data, layout, config);
   };
 
@@ -1292,8 +1502,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     skinBoot.classList.remove('on');
     root.classList.remove('skin-booting');
     if (!skin || reduceMotion.matches) return;
-    document.querySelectorAll('.deck-panel, .chart-container, .table-section, .controls, .tabs')
-      .forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14)));
+    document.querySelectorAll('.skin-ticker, .kpi, .deck-panel, .chart-container, .table-section, .controls, .tabs')
+      .forEach((el, i) => el.style.setProperty('--i', Math.min(i, 22)));
     void root.offsetWidth;   // restart the CSS animations
     root.classList.add('skin-booting');
     if (skin === 'hud') {
@@ -1389,7 +1599,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
       const d = cache[k];
       if (d && d.user_colors && d.user_colors[user] !== undefined) return userColor(d, user).color;
     }
-    return OTHER_COLOR.dark;
+    return otherFor(true);
   }
 
   // ---- what the deck shows, from the data already loaded for the current tab ----
@@ -1478,7 +1688,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     return { kind: 'weather', name: 'HIPERGATOR', users, pending: [], series, lines,
              gauges: types.map(t => ({ label: short(t), value: now[t].used, max: now[t].total })),
              grid: { unit: 'GPU', per: 1, blocks: types.map(t => ({ label: short(t), cells: now[t].total, lit: now[t].used })) },
-             smax: total || Math.max(...series, 1), limit: total, sLabel: 'Cluster GPUs in use', sHours: 72 };
+             smax: total || Math.max(...series, 1), limit: total, sLabel: 'GPUs in use', sHours: 72 };
   }
 
   function deckRefresh() {
@@ -1487,13 +1697,30 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     deck.data = currentTab === WEATHER_TAB ? deckWeather() : deckQoS();
     const d = deck.data, wx = d && d.kind === 'weather';
     if (d && d.name !== prev) deck.feed.i = 0;
+    if (d) Object.assign(d, wx ? weatherExtra(d) : qosExtra(d));
+    kpiRender(d && d.kpis, !!d && d.name !== prev);
+    buildTicker();
     const label = (k, text) => { const el = deckEl.querySelector('[data-label="' + k + '"]'); if (el) el.textContent = text; };
     label('globe', 'Global link · UF ⇄ CERN · FNAL');
     label('gauges', wx ? 'Cluster GPUs in use' : 'Load vs QoS limit · ' + currentTab);
-    label('radar', wx ? 'Our running GPU jobs' : 'User sweep · running now');
-    label('matrix', !d ? 'Allocation grid' : wx ? 'Cluster GPU grid · lit = in use'
+    label('radar', wx ? 'Our GPU jobs' : 'User sweep');
+    label('matrix', !d ? 'Allocation grid' : wx ? 'GPU grid · lit = in use'
       : d.grid.unit === 'GPU' ? 'GPU slots · by user' : 'CPU slots · by user' + (d.grid.per > 1 ? ' · 1 cell = ' + d.grid.per + ' CPUs' : ''));
-    label('scope', d ? d.sLabel + ' · last ' + d.sHours + ' h' : 'Signal');
+    label('scope', d ? d.sLabel + ' · ' + d.sHours + ' h' : 'Signal');
+    label('feed', 'Telemetry');
+    label('heat', wx ? 'Cluster GPU load · 30 days × 24 h' : 'CPU load · 30 days × 24 h');
+    label('skyline', wx ? 'GPU-hours per day' : 'CPU-hours per day');
+    label('donut', wx ? 'Why GPUs wait' : 'Share of limit');
+    label('orbits', wx ? 'Queue orbit' : 'Constellation');
+    label('flow', wx ? 'GPU flow · type → state' : 'Job flow · user → state');
+    label('lanes', wx ? 'Wait by job size' : 'Top users');
+    const metas = Object.assign({
+      globe: 'live link', gauges: wx ? 'all GPU partitions' : 'limits read from Slurm', radar: d ? d.users.length + ' running' : '',
+      matrix: '', scope: '', feed: 'live',
+    }, (d && d.metas) || {});
+    deck.widgets.forEach(wd => { if (wd.metaEl) wd.meta = metas[wd.c.dataset.w] || ''; });
+    const feedMeta = deckEl.querySelector('[data-meta="feed"]');
+    if (feedMeta) feedMeta.textContent = metas.feed;
     ensureScans();
     if (!deck.running) { deckStill(); feedStill(); }
   }
@@ -2076,10 +2303,814 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     cursorEl.classList.remove('click'); void cursorEl.offsetWidth; cursorEl.classList.add('click');
   });
 
+  // ======== KPI strip, ticker and the analytics rows (heat, skyline, ring, orbits, flow, lanes) ========
+  const kpiEl = document.getElementById('skin-kpis');
+  const tickerEl = document.getElementById('ticker-track');
+  const tparse = s => Date.parse(String(s).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
+  const DAY_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  const HOUR_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric' });
+  const fmtWaitH = h => (h == null || !isFinite(h) ? '–' : h < 1 / 60 ? Math.max(1, Math.round(h * 3600)) + ' s'
+    : h < 1 ? Math.round(h * 60) + ' min' : h < 48 ? h.toFixed(1) + ' h' : (h / 24).toFixed(1) + ' d');
+  const fmtK = v => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : String(Math.round(v)));
+  const fmtC = v => (v == null || !isFinite(v) ? '–' : Math.round(v).toLocaleString('en-US'));
+  const sumLast = (a, n) => { let s = 0; for (let i = Math.max(0, a.length - n); i < a.length; i++) s += a[i] || 0; return s; };
+  const sumArrays = (arrs, n) => Array.from({ length: n }, (_, i) => arrs.reduce((s, a) => s + ((a && a[i]) || 0), 0));
+  const agoOf = (a, h) => (a.length > h ? a[a.length - 1 - h] : null);
+  const dlt = (v, a) => (a == null || v == null ? null : v - a);
+  const PRETTY_REASON = {
+    QOSGrpCpuLimit: 'Group CPU cap', QOSGrpGRES: 'Group GPU cap', QOSGrpMemLimit: 'Group memory cap',
+    QOSGrpJobsLimit: 'Group job cap', QOSMaxCpuPerUserLimit: 'Per-user CPU cap', QOSMaxGRESPerUser: 'Per-user GPU cap',
+    Dependency: 'After another job', BeginTime: 'Scheduled start', Priority: 'Priority', Resources: 'Waiting for nodes',
+    ReqNodeNotAvail: 'Nodes unavailable', None: 'Not yet scheduled', JobHeldUser: 'Held by user', JobHeldAdmin: 'Held by admin', user: 'Held by user',
+  };
+  const prettyReason = r => { const k = String(r || 'Other').replace(/[,\s]+$/, ''); return PRETTY_REASON[k] || k; };
+  function fit(ctx, text, maxW) {   // shorten with an ellipsis to fit a width
+    text = String(text);
+    if (maxW <= 0) return '';
+    if (ctx.measureText(text).width <= maxW) return text;
+    let lo = 0, hi = text.length;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ctx.measureText(text.slice(0, m) + '…').width <= maxW) lo = m; else hi = m - 1; }
+    return text.slice(0, lo) + '…';
+  }
+  const smallFont = P => (P.term ? '14px ' + P.display : '600 10.5px ' + P.font);
+  const bodyFont = P => (P.term ? '16px ' + P.display : '600 11.5px ' + P.font);
+  function emptyNote(wd, P, text) {
+    const { ctx, w, h } = wd;
+    ctx.font = bodyFont(P); ctx.textAlign = 'center'; ctx.fillStyle = rgba(P.rgb, 0.6);
+    ctx.fillText(text, w / 2, 30 + (h - 30) / 2);
+  }
+
+  // Hourly values -> one column per day (browser time), one row per hour.
+  function heatFrom(times, vals) {
+    const days = [], idx = new Map();
+    times.forEach((ts, i) => {
+      const d = new Date(tparse(ts));
+      if (isNaN(d)) return;
+      const key = d.toDateString();
+      if (!idx.has(key)) { idx.set(key, days.length); days.push({ label: DAY_FMT.format(d), date: d, v: new Array(24).fill(null) }); }
+      days[idx.get(key)].v[d.getHours()] = vals[i] || 0;
+    });
+    return { days: days.slice(-31) };
+  }
+  // Hourly averages summed per day = unit-hours per day, per key.
+  function dailyFrom(times, perKey, nDays) {
+    const days = [], idx = new Map();
+    times.forEach((ts, i) => {
+      const d = new Date(tparse(ts));
+      if (isNaN(d)) return;
+      const key = d.toDateString();
+      if (!idx.has(key)) { idx.set(key, days.length); days.push({ label: DAY_FMT.format(d), seg: {} }); }
+      const day = days[idx.get(key)];
+      for (const k in perKey) day.seg[k] = (day.seg[k] || 0) + ((perKey[k] && perKey[k][i]) || 0);
+    });
+    return days.slice(-nDays);
+  }
+
+  function qosExtra(d) {
+    const data = cache[currentTab], lim = data.thresholds || {};
+    const At = data.time_idxs || [], n = At.length, A = data.observables || {}, AP = data.observables_pending || {};
+    const per = A.NCPUS || {}, names = Object.keys(per);
+    const tot = (src, key) => sumArrays(Object.values(src[key] || {}), n);
+    const cpuH = tot(A, 'NCPUS'), gpuH = tot(A, 'NGPUS'), memH = tot(A, 'MEMORY'), jobH = tot(A, 'NJOBS'), pendH = tot(AP, 'NJOBS');
+    const activeH = At.map((_, i) => names.reduce((s, u) => s + ((per[u][i] || 0) > 0 ? 1 : 0), 0));
+    const hasGpu = (lim.NGPUS || 0) > 0 || d.gauges[1].label === 'GPU';
+    const cpu = d.gauges[0].value, gpu = hasGpu ? d.gauges[1].value : 0, mem = d.gauges[2].value;
+    const jobs = d.users.reduce((s, u) => s + u.jobs, 0), queued = d.pending.reduce((s, p) => s + p.jobs, 0);
+    const pend = data.pending_now || {};
+    const ucolor = u => (u === '__other' ? otherFor(true) : userColor(data, u).color);
+    const ch24 = sumLast(cpuH, 24), chPrev = n > 24 ? sumLast(cpuH.slice(0, n - 24), 24) : null;
+    const kpis = [
+      { label: 'CPUs in use', value: cpu, of: lim.NCPUS, spark: cpuH.slice(-48), delta: dlt(cpu, agoOf(cpuH, 24)) },
+      hasGpu ? { label: 'GPUs in use', value: gpu, of: lim.NGPUS, spark: gpuH.slice(-48), delta: dlt(gpu, agoOf(gpuH, 24)) }
+             : { label: 'Running jobs', value: jobs, spark: jobH.slice(-48), delta: dlt(jobs, agoOf(jobH, 24)) },
+      { label: 'Memory in use', value: mem, of: lim.MEMORY, unit: 'GB', spark: memH.slice(-48), delta: dlt(mem, agoOf(memH, 24)) },
+      { label: 'Jobs waiting', value: queued, spark: pendH.slice(-48), delta: dlt(queued, agoOf(pendH, 24)) },
+      { label: 'Active users, 24 h', value: names.filter(u => sumLast(per[u], 24) > 0).length, spark: activeH.slice(-48) },
+      { label: 'CPU-hours, 24 h', value: ch24, delta: chPrev == null ? null : ch24 - chPrev, deltaNote: 'vs prev day',
+        spark: dailyFrom(At, { all: cpuH }, 14).map(x => x.seg.all || 0) },
+    ];
+    const peak = Math.max(0, ...cpuH);
+    const heat = Object.assign(heatFrom(At, cpuH), { max: Math.max(lim.NCPUS || 0, peak, 1), cap: lim.NCPUS || 0, peak, unit: 'CPUs' });
+
+    const rank = hours => names.map(u => ({ u, v: sumLast(per[u], hours) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+    const r14 = rank(14 * 24), keys = r14.slice(0, 4).map(x => x.u), rest = r14.slice(4).map(x => x.u);
+    const perKey = {};
+    keys.forEach(u => { perKey[u] = per[u]; });
+    if (rest.length) { perKey.__other = sumArrays(rest.map(u => per[u]), n); keys.push('__other'); }
+    const sky = { days: dailyFrom(At, perKey, 14), keys, color: ucolor, unit: 'CPU-h',
+                  name: k => (k === '__other' ? 'Other (' + rest.length + ')' : k) };
+
+    const holders = d.users.filter(u => u.cpu > 0), top = holders.slice(0, 5), others = holders.slice(5);
+    const segs = top.map(u => ({ name: u.name, v: u.cpu, color: u.color }));
+    if (others.length) segs.push({ name: 'Other (' + others.length + ')', v: others.reduce((s, u) => s + u.cpu, 0), color: otherFor(true) });
+    const ring = { segs, cap: lim.NCPUS || 0, unit: 'CPUs', center: fmtN(cpu), sub: lim.NCPUS ? 'of ' + fmtN(lim.NCPUS) + ' CPUs' : 'CPUs in use',
+                   free: lim.NCPUS ? 'Unused' : '', empty: 'No CPUs in use' };
+
+    const run = {};
+    d.users.forEach(u => { if (u.jobs > 0) run[u.name] = Math.round(u.jobs); });
+    const reasonTot = {};
+    Object.values(pend).forEach(p => Object.entries(p.reasons || {}).forEach(([r, k]) => {
+      const nm = prettyReason(r); reasonTot[nm] = (reasonTot[nm] || 0) + k;
+    }));
+    const keepR = Object.entries(reasonTot).sort((a, b) => b[1] - a[1]).slice(0, 4).map(r => r[0]);
+    const who = [...new Set([...Object.keys(run), ...Object.keys(pend)])]
+      .map(u => ({ u, v: (run[u] || 0) + ((pend[u] && pend[u].jobs) || 0) })).sort((a, b) => b.v - a.v);
+    const keepU = who.slice(0, 6).map(x => x.u);
+    const Lk = u => (keepU.includes(u) ? u : 'Other users'), Rk = r => (keepR.includes(r) ? r : 'Other reasons');
+    const links = [];
+    const add = (s, t, v) => {
+      if (!(v > 0)) return;
+      const l = links.find(x => x.s === s && x.t === t);
+      if (l) l.v += v; else links.push({ s, t, v });
+    };
+    Object.entries(run).forEach(([u, v]) => add(Lk(u), 'Running', v));
+    Object.entries(pend).forEach(([u, p]) => Object.entries(p.reasons || {}).forEach(([r, k]) => add(Lk(u), Rk(prettyReason(r)), k)));
+    const flow = { links, unit: 'jobs', right0: 'Running', empty: 'No jobs running or waiting',
+                   lcolor: k => (k === 'Other users' ? otherFor(true) : userColor(data, k).color) };
+
+    const pool = [...new Set([...names, ...Object.keys(pend)])].map(u => ({ u, v: per[u] ? sumLast(per[u], 7 * 24) : 0, q: (pend[u] && pend[u].jobs) || 0 }));
+    const orbit = { what: 'CPU-h, 7 d', satWhat: 'jobs waiting', empty: 'No usage in 7 days',
+      nodes: pool.filter(x => x.v > 0 || x.q > 0).sort((a, b) => b.v - a.v || b.q - a.q).slice(0, 14)
+        .map(x => ({ id: x.u, label: x.u, v: x.v, sub: fmtN(x.v) + ' CPU-h', sat: x.q, satDim: 0, color: userColor(data, x.u).color })) };
+
+    const lanes = { times: At, unit: 'CPUs',
+      rows: rank(n).slice(0, 5).map(x => ({ name: x.u, color: userColor(data, x.u).color, a: per[x.u] })) };
+    const metas = { heat: 'peak ' + fmtN(peak) + (lim.NCPUS ? ' · limit ' + fmtN(lim.NCPUS) : '') + ' CPUs',
+                    skyline: '14 days', donut: 'CPUs now', orbits: 'size: CPU-h 7 d · dots: queued',
+                    flow: fmtN(jobs) + ' running · ' + fmtN(queued) + ' waiting', lanes: '30 d · shared scale' };
+    return { kpis, heat, sky, ring, flow, orbit, lanes, ladder: null, metas };
+  }
+
+  function weatherExtra(d) {
+    const w = cache[WEATHER_TAB], all = w.scopes.all, now = all.now || {}, H = w.hours || [], n = H.length;
+    const types = WEATHER_TYPES.filter(t => now[t] && now[t].total);
+    const short = t => (t === 'RTX Pro 6000' ? 'RTX' : t);
+    const J = t => (all.jobs && all.jobs[t]) || {};
+    const S = (t, k) => (all.snapshots && all.snapshots[t] && all.snapshots[t][k]) || [];
+    const sumNow = k => types.reduce((s, t) => s + (now[t][k] || 0), 0);
+    const inUse = sumArrays(types.map(t => J(t).in_use), n), started = sumArrays(types.map(t => J(t).started), n);
+    const sn = types.length ? S(types[0], 'pend_gpu_gpus').length : 0;
+    const waitG = sumArrays(types.map(t => S(t, 'pend_gpu_gpus')), sn), heldG = sumArrays(types.map(t => S(t, 'pend_group_gpus')), sn);
+    const total = sumNow('total'), used = sumNow('used');
+    const st24 = types.reduce((s, t) => s + ((now[t].started_24h || {}).n || 0), 0);
+    const stPrev = n > 24 ? sumLast(started.slice(0, n - 24), 24) : null;
+    const b = now.B200 && now.B200.started_24h;
+    const kpis = [
+      { label: 'Cluster GPUs in use', value: used, of: total, spark: inUse.slice(-72), delta: dlt(used, agoOf(inUse, 24)) },
+      { label: 'Free GPUs', value: sumNow('free'), spark: inUse.slice(-72).map(v => total - v) },
+      { label: 'Waiting for GPUs', value: sumNow('pend_gpu_gpus'), unit: 'GPUs', spark: waitG.slice(-72), delta: dlt(sumNow('pend_gpu_gpus'), agoOf(waitG, 24)) },
+      { label: 'Held by group caps', value: sumNow('pend_group_gpus'), unit: 'GPUs', spark: heldG.slice(-72) },
+      { label: 'GPU jobs started, 24 h', value: st24, spark: started.slice(-72), delta: stPrev == null ? null : st24 - stPrev, deltaNote: 'vs prev day' },
+      { label: 'B200 median wait, 24 h', value: b ? b.p50_h : null, text: b ? fmtWaitH(b.p50_h) : '–',
+        spark: ((J('B200').wait_h || {}).p50 || []).slice(-72) },
+    ];
+    const peak = Math.max(0, ...inUse);
+    const sorted = inUse.filter(v => v > 0).sort((a, b) => a - b), p5 = sorted.length ? sorted[Math.floor(sorted.length * 0.05)] : 0;
+    const heat = Object.assign(heatFrom(H, inUse), { lo: Math.floor(p5 / 100) * 100, max: Math.max(peak, 1), cap: total, peak, unit: 'GPUs' });
+    const perKey = {};
+    types.forEach(t => { perKey[t] = J(t).in_use; });
+    const sky = { days: dailyFrom(H, perKey, 14), keys: types.slice(), color: weatherColor, name: short, unit: 'GPU-h' };
+    const pq = sumNow('pend_gpu_gpus') + sumNow('pend_group_gpus') + sumNow('pend_other_gpus');
+    const ring = { cap: 0, unit: 'GPUs', center: fmtN(pq), sub: 'GPUs queued', free: '', empty: 'Nothing queued',
+      segs: [{ name: 'For GPUs', v: sumNow('pend_gpu_gpus'), tint: 1 },
+             { name: 'Group caps', v: sumNow('pend_group_gpus'), tint: 0.5 },
+             { name: 'Other', v: sumNow('pend_other_gpus'), tint: 0.24 }] };
+    const links = [];
+    types.forEach(t => {
+      const x = now[t];
+      [['Running', x.used], ['Waiting for GPUs', x.pend_gpu_gpus], ['Held by group caps', x.pend_group_gpus], ['Other reasons', x.pend_other_gpus]]
+        .forEach(([k, v]) => { if (v > 0) links.push({ s: short(t), t: k, v }); });
+    });
+    const byShort = {};
+    types.forEach(t => { byShort[short(t)] = t; });
+    const flow = { links, unit: 'GPUs', right0: 'Running', empty: 'No GPU data', lcolor: k => weatherColor(byShort[k]) };
+    const orbit = { what: 'GPUs in use', satWhat: 'jobs queued', empty: 'No GPU data',
+      nodes: types.map(t => ({ id: t, label: short(t), v: now[t].used, sub: fmtN(now[t].used) + ' / ' + fmtN(now[t].total) + ' GPUs',
+                               sat: now[t].pend_gpu_jobs || 0, satDim: now[t].pend_group_jobs || 0, color: weatherColor(t) })) };
+    const ladder = { rows: [] };
+    types.forEach(t => ['1', '2-7', '8+'].forEach(k => {
+      const r = (now[t].by_size_7d || {})[k];
+      if (r && r.n && r.p50_h != null && r.p90_h != null) ladder.rows.push(Object.assign({ type: short(t), size: k, color: weatherColor(t) }, r));
+    }));
+    const metas = { heat: 'peak ' + fmtN(peak) + ' of ' + fmtN(total) + ' GPUs', skyline: '14 days',
+                    donut: 'queued GPUs', orbits: 'size: in use · dots: queued',
+                    flow: fmtN(used) + ' running · ' + fmtN(pq) + ' queued', lanes: 'median → 90%' };
+    return { kpis, heat, sky, ring, flow, orbit, lanes: null, ladder, metas };
+  }
+
+  // ---- ticker: every tab at a glance ----
+  let tickerHTML = '';
+  function buildTicker() {
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const lvl = (v, m) => (m && v / m >= 0.95 ? 'red' : m && v / m >= 0.8 ? 'hot' : '');
+    const parts = [];
+    Object.keys(DATA_FILES).forEach(q => {
+      const data = cache[q];
+      if (!data || !data.observables) return;
+      const obs = data.observables_snapshot || data.observables, lim = data.thresholds || {};
+      const tot = k => Object.values(obs[k] || {}).reduce((s, a) => s + lastOf(a), 0);
+      const cpu = tot('NCPUS'), gpu = tot('NGPUS');
+      const pend = Object.values(data.pending_now || {}).reduce((s, p) => s + (p.jobs || 0), 0);
+      const nA = (data.time_idxs || []).length;
+      const ago = nA > 24 ? Object.values(data.observables.NCPUS || {}).reduce((s, a) => s + (a[nA - 25] || 0), 0) : null;
+      parts.push({ head: q, items: [
+        { k: 'CPU', v: fmtN(cpu) + (lim.NCPUS ? ' / ' + fmtN(lim.NCPUS) : ''), d: ago == null ? null : cpu - ago, level: lvl(cpu, lim.NCPUS) },
+        (lim.NGPUS || gpu) ? { k: 'GPU', v: fmtN(gpu) + (lim.NGPUS ? ' / ' + fmtN(lim.NGPUS) : ''), level: lvl(gpu, lim.NGPUS) } : null,
+        { k: 'Queue', v: fmtN(pend) },
+      ].filter(Boolean) });
+    });
+    const w = cache[WEATHER_TAB];
+    if (w && w.scopes && w.scopes.all) {
+      const now = w.scopes.all.now || {};
+      WEATHER_TYPES.filter(t => now[t] && now[t].total).forEach(t => {
+        const x = now[t];
+        parts.push({ head: t, items: [
+          { k: 'In use', v: fmtN(x.used) + ' / ' + fmtN(x.total), level: lvl(x.used, x.total) },
+          { k: 'Waiting', v: fmtN(x.pend_gpu_jobs || 0) + ' jobs' },
+          { k: 'Median wait', v: fmtWaitH((x.started_24h || {}).p50_h) },
+        ] });
+      });
+    }
+    const html = parts.map(p => '<span class="tk"><b>' + esc(p.head) + '</b>' + p.items.map(it => {
+      const dd = it.d != null && isFinite(it.d) && Math.round(it.d) !== 0;
+      return '<span class="tk-i">' + esc(it.k) + ' <span class="tk-v">' + esc(it.v) + '</span>' +
+        (dd ? '<span class="tk-d">' + (it.d > 0 ? '▲' : '▼') + fmtK(Math.abs(it.d)) + '</span>' : '') +
+        (it.level ? '<span class="tk-st ' + it.level + '">' + (it.level === 'red' ? 'At cap' : 'Near cap') + '</span>' : '') + '</span>';
+    }).join('') + '</span>').join('');
+    if (html !== tickerHTML) {
+      tickerHTML = html;
+      tickerEl.innerHTML = html + html;   // two copies scroll as one seamless loop
+      tickerEl.style.setProperty('--dur', Math.max(45, parts.length * 8) + 's');
+    }
+  }
+
+  // ---- KPI tiles: numbers count up, bars fill, sparklines draw in ----
+  const kpiTiles = [...kpiEl.querySelectorAll('.kpi')].map(el => ({
+    el, label: el.querySelector('.kpi-label'), delta: el.querySelector('.kpi-delta'), num: el.querySelector('.kpi-num'),
+    unit: el.querySelector('.kpi-unit'), bar: el.querySelector('.kpi-bar i'), cur: 0, target: 0, text: null, spark: [], of: 0,
+  }));
+  function kpiRender(list, fresh) {
+    kpiTiles.forEach((k, i) => {
+      const x = list && list[i];
+      k.el.hidden = !x;
+      if (!x) return;
+      k.label.textContent = x.label;
+      k.target = x.value == null || !isFinite(x.value) ? 0 : x.value;
+      k.text = x.text || null;
+      if (fresh || !deck.running) k.cur = deck.running ? 0 : k.target;
+      k.unit.textContent = x.of ? '/ ' + fmtC(x.of) + (x.unit ? ' ' + x.unit : '') : (x.unit || '');
+      const dOk = x.delta != null && isFinite(x.delta) && Math.round(x.delta) !== 0;
+      k.delta.textContent = dOk ? (x.delta > 0 ? '▲ ' : '▼ ') + fmtK(Math.abs(x.delta)) + ' ' + (x.deltaNote || 'in 24 h') : '';
+      const f = x.of ? k.target / x.of : 0;
+      k.bar.style.width = (x.of ? Math.min(100, 100 * f) : 0) + '%';
+      k.bar.className = f >= 0.95 ? 'red' : f >= 0.8 ? 'hot' : '';
+      k.el.classList.toggle('kpi-cap', f >= 0.8);
+      k.spark = x.spark || [];
+      k.of = x.of || 0;
+    });
+  }
+  function kpiTick(dt) {
+    for (const k of kpiTiles) {
+      if (k.el.hidden) continue;
+      if (deck.running) k.cur += (k.target - k.cur) * Math.min(1, dt * 3.2); else k.cur = k.target;
+      if (Math.abs(k.target - k.cur) < 0.5) k.cur = k.target;
+      const s = k.text && k.cur === k.target ? k.text : k.text ? '·'.repeat(1 + Math.floor(deck.t * 8) % 3) : fmtC(k.cur);
+      if (k.num.textContent !== s) k.num.textContent = s;
+    }
+  }
+  function drawSpark(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, k = kpiTiles[+wd.c.dataset.k];
+    if (!k || k.el.hidden || !k.spark || k.spark.length < 2) return;
+    let prev = null;
+    const a = k.spark.map(v => (v == null || !isFinite(v) ? prev : (prev = v)));
+    const first = a.findIndex(v => v != null);
+    if (first < 0) return;
+    for (let i = 0; i < first; i++) a[i] = a[first];
+    if (s.ref !== k.spark) { s.ref = k.spark; s.g = deck.running ? 0 : 1; }
+    s.g = Math.min(1, s.g + dt * 0.9);
+    const hi = Math.max(...a) * 1.12 || 1, n = a.length;
+    const X = i => 1 + (w - 2) * i / (n - 1), Y = v => h - 2 - (h - 6) * v / hi;
+    const m = Math.max(1, Math.round((n - 1) * s.g));
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, rgba(P.rgb, P.term ? 0.22 : 0.3)); grad.addColorStop(1, rgba(P.rgb, 0));
+    ctx.beginPath(); ctx.moveTo(X(0), h);
+    for (let i = 0; i <= m; i++) ctx.lineTo(X(i), Y(a[i]));
+    ctx.lineTo(X(m), h); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i <= m; i++) i ? ctx.lineTo(X(i), Y(a[i])) : ctx.moveTo(X(i), Y(a[i]));
+    ctx.strokeStyle = rgba(P.rgb, 0.9); ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.stroke();
+    // a bright packet runs along the line, and the latest value pulses
+    if (deck.running && s.g >= 1) {
+      const u = (t * 0.22 + hash01(k.label.textContent)) % 1.4;
+      if (u < 1) {
+        const fi = u * (n - 1), i0 = Math.floor(fi), y = Y(a[i0] + (a[Math.min(n - 1, i0 + 1)] - a[i0]) * (fi - i0));
+        const g = ctx.createRadialGradient(X(fi), y, 0, X(fi), y, 7);
+        g.addColorStop(0, rgba(P.rgb, 0.9)); g.addColorStop(1, rgba(P.rgb, 0));
+        ctx.fillStyle = g; ctx.fillRect(X(fi) - 7, y - 7, 14, 14);
+      }
+    }
+    const lx = X(m), ly = Y(a[m]), pulse = deck.running ? (t * 1.2) % 1 : 0.5;
+    ctx.beginPath(); ctx.arc(lx - 1, ly, 2.2, 0, TAU); ctx.fillStyle = P.text; ctx.fill();
+    ctx.beginPath(); ctx.arc(lx - 1, ly, 2.2 + pulse * 6, 0, TAU); ctx.strokeStyle = rgba(P.rgb, 0.7 * (1 - pulse)); ctx.lineWidth = 1; ctx.stroke();
+  }
+
+  // ---- heat map: 30 days x 24 hours, one hue from dim to bright ----
+  function drawHeat(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data, H = d && d.heat;
+    if (!H || !H.days.length) return noSignal(wd, P, t);
+    if (s.ref !== H) { s.ref = H; s.rev = deck.running ? 0 : 1; }
+    s.rev = Math.min(1, s.rev + dt * 0.7);
+    const L = 34, R = 14, T = 46, B = 28, nd = H.days.length, lo = H.lo || 0, span = Math.max(1e-9, H.max - lo);
+    const cw = (w - L - R) / nd, ch = (h - T - B) / 24, gx = cw > 8 ? 2 : 1, gy = 1;
+    const scanCol = deck.running ? Math.floor(((t * 0.09) % 1.25) * nd) : -1;
+    let hov = null;
+    if (wd.mx != null && wd.mx >= L && wd.mx < w - R && wd.my >= T && wd.my < h - B) {
+      hov = { di: Math.floor((wd.mx - L) / cw), hr: Math.floor((wd.my - T) / ch) };
+    }
+    for (let di = 0; di < nd; di++) {
+      const reveal = clamp01(s.rev * (nd + 6) - di);
+      if (reveal <= 0) break;
+      const day = H.days[di], x = L + di * cw, boost = di === scanCol ? 0.16 : 0;
+      for (let hr = 0; hr < 24; hr++) {
+        const v = day.v[hr], y = T + hr * ch;
+        const a = v == null ? 0.025 : (0.05 + 0.9 * clamp01((v - lo) / span)) * reveal + boost;
+        ctx.fillStyle = rgba(P.rgb, a);
+        ctx.fillRect(x + gx / 2, y + gy / 2, cw - gx, ch - gy);
+      }
+    }
+    // hours down the side, days along the bottom (every few days), "today" marked
+    ctx.font = smallFont(P); ctx.fillStyle = rgba(P.rgb, 0.7); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    [0, 6, 12, 18].forEach(hr => ctx.fillText(String(hr).padStart(2, '0'), L - 7, T + (hr + 0.5) * ch));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const every = Math.max(1, Math.ceil(46 / cw));
+    H.days.forEach((day, di) => {
+      if (di === nd - 1) { ctx.fillStyle = P.text; ctx.fillText('today', L + (di + 0.5) * cw - (cw < 30 ? 8 : 0), h - 12); return; }
+      if ((nd - 1 - di) % every === 0 && nd - 1 - di >= every) { ctx.fillStyle = rgba(P.rgb, 0.7); ctx.fillText(day.label, L + (di + 0.5) * cw, h - 12); }
+    });
+    // the current hour pulses
+    const now = new Date(), last = H.days[nd - 1];
+    if (last && last.date.toDateString() === now.toDateString()) {
+      const x = L + (nd - 1) * cw, y = T + now.getHours() * ch, p = deck.running ? 0.5 + 0.5 * Math.sin(t * 4) : 1;
+      ctx.strokeStyle = rgba(P.rgb, 0.4 + 0.6 * p); ctx.lineWidth = 1.5; ctx.strokeRect(x - 0.5, y - 0.5, cw + 1, ch + 1);
+    }
+    // scale key
+    const ky = 38, hiLab = fmtN(H.max) + ' ' + H.unit, bx1 = w - R - ctx.measureText(hiLab).width - 6, bx0 = bx1 - 78;
+    if (bx0 > L + 140) {
+      const g = ctx.createLinearGradient(bx0, 0, bx1, 0);
+      g.addColorStop(0, rgba(P.rgb, 0.05)); g.addColorStop(1, rgba(P.rgb, 0.95));
+      ctx.fillStyle = g; ctx.fillRect(bx0, ky - 4, bx1 - bx0, 5);
+      ctx.fillStyle = rgba(P.rgb, 0.75); ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right'; ctx.fillText(fmtN(lo), bx0 - 5, ky - 1);
+      ctx.textAlign = 'left'; ctx.fillText(hiLab, bx1 + 6, ky - 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+    if (hov && H.days[hov.di]) {
+      const day = H.days[hov.di], v = day.v[hov.hr];
+      ctx.strokeStyle = P.text; ctx.lineWidth = 1; ctx.strokeRect(L + hov.di * cw + 0.5, T + hov.hr * ch + 0.5, cw - 1, ch - 1);
+      wd.hover = day.label + ' · ' + String(hov.hr).padStart(2, '0') + ':00 · ' +
+        (v == null ? 'no data' : fmtC(v) + ' ' + H.unit + (H.cap ? ' (' + Math.round(100 * v / H.cap) + '%)' : ''));
+    }
+  }
+
+  // ---- skyline: daily unit-hours as stacked isometric towers ----
+  function drawSkyline(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data, S = d && d.sky;
+    if (!S || !S.days.length) return noSignal(wd, P, t);
+    if (s.ref !== S) { s.ref = S; s.g = deck.running ? 0 : 1; }
+    s.g = Math.min(1, s.g + dt * 0.55);
+    const nd = S.days.length, totals = S.days.map(day => S.keys.reduce((a, k) => a + (day.seg[k] || 0), 0));
+    const max = Math.max(1, ...totals);
+    // key along the top
+    ctx.font = smallFont(P); ctx.textBaseline = 'middle';
+    let kx = 12, ky = 41;
+    for (const k of S.keys) {
+      const label = S.name(k), wdt = Math.min(ctx.measureText(label).width, 86) + 20;
+      if (kx + wdt > w - 8 && kx > 12) { kx = 12; ky += 15; }
+      ctx.fillStyle = S.color(k); ctx.fillRect(kx, ky - 4, 7, 7);
+      ctx.fillStyle = P.text; ctx.textAlign = 'left'; ctx.fillText(fit(ctx, label, 86), kx + 11, ky);
+      kx += wdt;
+    }
+    ctx.textBaseline = 'alphabetic';
+    const L = 12, R = 14, T = ky + 26, B = 22, base = h - B;
+    const slot = (w - L - R) / nd, depth = Math.min(10, slot * 0.32), dy = depth * 0.6, bw = Math.max(3, slot - depth - 4);
+    const scale = (base - T - dy) / max;
+    let hov = -1;
+    if (wd.mx != null && wd.my > T - 10) hov = Math.floor((wd.mx - L) / slot);
+    for (let i = 0; i < nd; i++) {
+      const x = L + i * slot + 2, grow = clamp01(s.g * 1.7 - (i / nd) * 0.7), ease = 1 - Math.pow(1 - grow, 3);
+      let y = base, topRgb = null;
+      S.keys.forEach(k => {
+        const v = (S.days[i].seg[k] || 0) * ease;
+        if (v <= 0) return;
+        const hh = v * scale, rgb = hexToRgb(S.color(k)), lit = i === hov ? 0.2 : 0;
+        ctx.fillStyle = rgba(rgb, 0.62 + lit); ctx.fillRect(x, y - hh, bw, hh);
+        ctx.fillStyle = rgba(rgb, 0.3 + lit);
+        ctx.beginPath(); ctx.moveTo(x + bw, y); ctx.lineTo(x + bw + depth, y - dy); ctx.lineTo(x + bw + depth, y - hh - dy);
+        ctx.lineTo(x + bw, y - hh); ctx.closePath(); ctx.fill();
+        if (y < base) ctx.clearRect(x, y - 1, bw + depth, 1.4);   // a hairline of surface between segments
+        y -= hh; topRgb = rgb;
+      });
+      if (topRgb) {   // the roof, lit from above
+        ctx.fillStyle = rgba(topRgb, 0.95);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + depth, y - dy); ctx.lineTo(x + bw + depth, y - dy); ctx.lineTo(x + bw, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x, y, bw, 1);
+      }
+    }
+    // a band of light passes over the towers
+    if (deck.running) {
+      const u = (t * 0.11) % 1.5, cx = L + (w - L - R) * u;
+      const g = ctx.createLinearGradient(cx - 40, 0, cx + 40, 0);
+      g.addColorStop(0, rgba(P.rgb, 0)); g.addColorStop(0.5, rgba(P.rgb, 0.1)); g.addColorStop(1, rgba(P.rgb, 0));
+      ctx.fillStyle = g; ctx.fillRect(cx - 40, T - 6, 80, base - T + 6);
+    }
+    ctx.fillStyle = rgba(P.rgb, 0.25); ctx.fillRect(L, base + 0.5, w - L - R, 1);
+    ctx.font = smallFont(P); ctx.textAlign = 'center';
+    const every = Math.max(1, Math.ceil(44 / slot));
+    S.days.forEach((day, i) => {
+      const last = i === nd - 1;
+      if (!last && (nd - 1 - i) % every) return;
+      if (!last && nd - 1 - i < every) return;
+      ctx.fillStyle = last ? P.text : rgba(P.rgb, 0.7);
+      ctx.fillText(last ? 'today' : day.label, L + i * slot + 2 + bw / 2, h - 7);
+    });
+    const peakI = totals.indexOf(Math.max(...totals));
+    const labelAt = (i, txt) => {
+      const x = L + i * slot + 2 + bw / 2, y = base - totals[i] * scale * clamp01(s.g * 1.7 - (i / nd) * 0.7) - dy - 6;
+      ctx.fillStyle = P.text; ctx.fillText(txt, Math.min(w - 26, Math.max(26, x)), Math.max(T - 4, y));
+    };
+    if (s.g >= 1 && max > 1) labelAt(peakI, fmtN(totals[peakI]));
+    if (hov >= 0 && hov < nd) {
+      const day = S.days[hov], topK = S.keys.slice().sort((a, b) => (day.seg[b] || 0) - (day.seg[a] || 0))[0];
+      wd.hover = (hov === nd - 1 ? 'today so far' : day.label) + ' · ' + fmtC(totals[hov]) + ' ' + S.unit +
+        (topK && day.seg[topK] ? ' · most: ' + S.name(topK) + ' ' + fmtC(day.seg[topK]) : '');
+    }
+  }
+
+  // ---- ring: shares of a limit (or of a total), with a turning scale around it ----
+  function drawDonut(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data, D = d && d.ring;
+    if (!D) return noSignal(wd, P, t);
+    if (s.ref !== D) { s.ref = D; s.g = deck.running ? 0 : 1; }
+    s.g = Math.min(1, s.g + dt * 0.75);
+    const T = 30, r = Math.max(24, Math.min((h - T - 34) / 2, w * 0.15, 70)), cx = 24 + r, cy = T + (h - T) / 2;
+    const lw = Math.max(8, r * 0.2), rm = r - lw / 2;
+    const sum = D.segs.reduce((a, x) => a + x.v, 0), full = Math.max(D.cap || 0, sum) || 1;
+    const segColor = g => (g.color ? hexToRgb(g.color) : P.rgb), segA = g => (g.color ? 1 : g.tint);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(deck.running ? t * 0.12 : 0);
+    for (let i = 0; i < 90; i++) {
+      const long = i % 15 === 0;
+      ctx.save(); ctx.rotate(i / 90 * TAU);
+      ctx.fillStyle = rgba(P.rgb, long ? 0.6 : 0.16); ctx.fillRect(r + 5, -0.5, long ? 7 : 3, 1);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, r - lw - 5, 0, TAU); ctx.setLineDash([2, 4]); ctx.lineDashOffset = deck.running ? -t * 6 : 0;
+    ctx.strokeStyle = rgba(P.rgb, 0.22); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, cy, rm, 0, TAU); ctx.strokeStyle = rgba(P.rgb, 0.08); ctx.lineWidth = lw; ctx.stroke();
+    let hov = -1;
+    if (wd.mx != null) {
+      const dx = wd.mx - cx, dy = wd.my - cy, dd = Math.hypot(dx, dy);
+      if (dd > r - lw - 6 && dd < r + 6) {
+        let a = Math.atan2(dy, dx) + Math.PI / 2;
+        if (a < 0) a += TAU;
+        let acc = 0;
+        D.segs.forEach((g, i) => { const sp = g.v / full * TAU; if (a >= acc && a < acc + sp) hov = i; acc += sp; });
+      }
+    }
+    const gap = sum > 0 ? 2.5 / rm : 0, reach = TAU * (1 - Math.pow(1 - s.g, 3));
+    let a0 = 0;
+    D.segs.forEach((g, i) => {
+      const sp = g.v / full * TAU, e = Math.min(a0 + sp - gap, reach);
+      if (sp > 0 && e > a0) {
+        ctx.beginPath(); ctx.arc(cx, cy, rm, a0 - Math.PI / 2, e - Math.PI / 2);
+        ctx.strokeStyle = rgba(segColor(g), segA(g) * (hov === -1 || hov === i ? 0.95 : 0.45));
+        ctx.lineWidth = hov === i ? lw + 5 : lw; ctx.stroke();
+      }
+      a0 += sp;
+    });
+    if (D.cap && sum > 0 && s.g >= 1) {   // where the used part ends, a small marker rides the ring
+      const a = sum / full * TAU - Math.PI / 2;
+      ctx.fillStyle = P.text; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2), 2, 0, TAU); ctx.fill();
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = P.text;
+    ctx.font = P.term ? Math.round(r * 0.62) + 'px ' + P.display : '700 ' + Math.round(r * 0.36) + 'px ' + P.display;
+    ctx.fillText(hov >= 0 ? fmtN(D.segs[hov].v) : D.center, cx, cy + (P.term ? r * 0.12 : r * 0.1));
+    ctx.font = smallFont(P); ctx.fillStyle = rgba(P.rgb, 0.75);
+    ctx.fillText(fit(ctx, hov >= 0 ? D.unit : D.sub, 2 * (r - lw) - 8), cx, cy + r * 0.1 + 15);
+    // the key, values in text ink
+    const rows = D.segs.filter(g => g.v > 0).concat(D.free && D.cap > sum ? [{ name: D.free, v: D.cap - sum, free: true }] : []);
+    const lx = cx + r + 26, rw = w - lx - 12, rh = Math.min(19, (h - T - 12) / Math.max(1, rows.length));
+    let y = cy - rh * rows.length / 2 + rh / 2;
+    ctx.textBaseline = 'middle';
+    if (!rows.length) { ctx.textAlign = 'left'; ctx.fillStyle = rgba(P.rgb, 0.7); ctx.fillText(D.empty, lx, cy); }
+    rows.forEach(g => {
+      const i = D.segs.indexOf(g);
+      if (g.free) { ctx.strokeStyle = rgba(P.rgb, 0.4); ctx.lineWidth = 1; ctx.strokeRect(lx + 0.5, y - 3.5, 7, 7); }
+      else { ctx.fillStyle = rgba(segColor(g), segA(g)); ctx.fillRect(lx, y - 4, 8, 8); }
+      ctx.font = bodyFont(P); ctx.textAlign = 'right'; ctx.fillStyle = i === hov ? P.text : rgba(P.rgb, 0.85);
+      const val = fmtN(g.v) + ' · ' + Math.round(100 * g.v / full) + '%';
+      ctx.fillText(val, lx + rw, y);
+      const vw = ctx.measureText(val).width;
+      ctx.textAlign = 'left'; ctx.fillStyle = g.free ? rgba(P.rgb, 0.6) : P.text;
+      ctx.fillText(fit(ctx, g.name, rw - vw - 20), lx + 14, y);
+      y += rh;
+    });
+    ctx.textBaseline = 'alphabetic';
+    if (hov >= 0) { const g = D.segs[hov]; wd.hover = g.name + ' · ' + fmtC(g.v) + ' ' + D.unit + ' · ' + Math.round(100 * g.v / full) + '%'; }
+  }
+
+  // ---- orbits: bubbles sized by use; the dots circling them are jobs in the queue ----
+  function drawOrbits(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data, O = d && d.orbit;
+    if (!O) return noSignal(wd, P, t);
+    if (!O.nodes.length) return emptyNote(wd, P, O.empty);
+    const T = 30, cx = w / 2, cy = T + (h - T) / 2;
+    const vmax = Math.max(1e-9, ...O.nodes.map(n => n.v)), rmax = Math.min(w * 0.17, (h - T) * 0.3);
+    if (s.ref !== O) {
+      s.ref = O;
+      const old = s.pos || {};
+      s.pos = {};
+      O.nodes.forEach(n => {
+        const a = hash01(n.id) * TAU, rr = 20 + 50 * hash01(n.id + 'r');
+        s.pos[n.id] = old[n.id] || { x: cx + Math.cos(a) * rr * 1.6, y: cy + Math.sin(a) * rr * 0.6, r: 0 };
+      });
+      s.settle = 0;
+    }
+    const items = O.nodes.map(n => {
+      const p = s.pos[n.id], target = n.v > 0 ? Math.max(7, rmax * Math.sqrt(n.v / vmax)) : 5;
+      p.r = deck.running ? p.r + (target - p.r) * Math.min(1, dt * 3) : target;
+      p.pad = n.sat || n.satDim ? 13 : 4;
+      return { n, p };
+    });
+    const steps = deck.running ? 1 : 80;
+    for (let it = 0; it < steps; it++) {
+      for (const { p } of items) {
+        p.x += (cx - p.x) * 0.01; p.y += (cy - p.y) * 0.03;
+        if (wd.mx != null) {
+          const dx = p.x - wd.mx, dy = p.y - wd.my, dd = Math.hypot(dx, dy) || 1, reach = p.r + 46;
+          if (dd < reach) { p.x += dx / dd * (reach - dd) * 0.08; p.y += dy / dd * (reach - dd) * 0.08; }
+        }
+      }
+      if (deck.running) {   // the whole system turns slowly on a flattened orbit
+        const om = 0.05 * dt, E = Math.max(1, (w / 2) / ((h - T) / 2));
+        for (const { p } of items) {
+          const ax = p.x - cx, ay = (p.y - cy) * E;
+          p.x = cx + ax * Math.cos(om) - ay * Math.sin(om); p.y = cy + (ax * Math.sin(om) + ay * Math.cos(om)) / E;
+        }
+      }
+      for (let k = 0; k < 2; k++) {
+        for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+          const a = items[i].p, b = items[j].p, dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy) || 0.01;
+          const min = a.r + b.r + Math.max(a.pad, b.pad) + 3;
+          if (dd < min) { const push = (min - dd) / 2, ux = dx / dd, uy = dy / dd; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; }
+        }
+      }
+      for (const { p } of items) {
+        p.x = Math.max(p.r + p.pad, Math.min(w - p.r - p.pad, p.x));
+        p.y = Math.max(T + p.r + p.pad, Math.min(h - p.r - p.pad, p.y));
+      }
+    }
+    // faint links to the centre of mass make it read as one system
+    ctx.strokeStyle = rgba(P.rgb, 0.07); ctx.lineWidth = 1;
+    items.forEach(({ p }) => { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    let hov = null;
+    items.forEach(({ n, p }) => {
+      const rgb = hexToRgb(n.color);
+      const g = ctx.createRadialGradient(p.x - p.r * 0.35, p.y - p.r * 0.4, p.r * 0.05, p.x, p.y, p.r);
+      g.addColorStop(0, rgba(rgb, 0.62)); g.addColorStop(1, rgba(rgb, 0.16));
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = rgba(rgb, 0.95); ctx.lineWidth = 1.4; ctx.stroke();
+      const nb = Math.min(n.sat || 0, 48), nd2 = Math.min(n.satDim || 0, 48);
+      for (let j = 0; j < nb + nd2; j++) {
+        const dim = j >= nb, rr = p.r + 5 + (j % 3) * 3, sp = (0.35 + hash01(n.id + j) * 0.6) * (j % 2 ? 1 : -1);
+        const a = hash01(n.id + 'a' + j) * TAU + (deck.running ? t * sp : 0);
+        ctx.fillStyle = dim ? rgba(P.rgb, 0.4) : rgba(P.hot, 0.95);
+        ctx.fillRect(p.x + Math.cos(a) * rr - 1, p.y + Math.sin(a) * rr - 1, 2, 2);
+      }
+      if (wd.mx != null && Math.hypot(wd.mx - p.x, wd.my - p.y) < p.r + 4) hov = { n, p };
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    items.forEach(({ n, p }) => {
+      if (p.r >= 22) {
+        ctx.font = bodyFont(P); ctx.fillStyle = P.text; ctx.fillText(fit(ctx, n.label, p.r * 2 - 8), p.x, p.y - 6);
+        ctx.font = smallFont(P); ctx.fillStyle = rgba(P.rgb, 0.85);
+        const sub = ctx.measureText(n.sub).width <= p.r * 2 - 6 ? n.sub : fmtN(n.v);
+        ctx.fillText(sub, p.x, p.y + 8);
+      } else if (p.r >= 12) {
+        ctx.font = smallFont(P);
+        if (ctx.measureText(n.label).width <= p.r * 2 - 4) { ctx.fillStyle = P.text; ctx.fillText(n.label, p.x, p.y); }
+      }
+      const q = (n.sat || 0) + (n.satDim || 0);
+      if (q && p.r >= 13) { ctx.font = smallFont(P); ctx.fillStyle = rgba(P.rgb, 0.8); ctx.fillText('+' + fmtN(q), p.x, Math.min(h - 6, p.y + p.r + 17)); }
+    });
+    ctx.textBaseline = 'alphabetic';
+    if (hov) {
+      const { n, p } = hov;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 3, 0, TAU); ctx.strokeStyle = P.text; ctx.lineWidth = 1; ctx.stroke();
+      wd.hover = n.label + ' · ' + n.sub + ((n.sat || n.satDim) ? ' · ' + fmtC((n.sat || 0) + (n.satDim || 0)) + ' ' + O.satWhat : '');
+    }
+  }
+
+  // ---- flow: who is running and who is waiting, and why; particles run along the ribbons ----
+  function flowLayout(F, w, h) {
+    const tot = (side, k) => F.links.filter(l => l[side] === k).reduce((a, l) => a + l.v, 0);
+    const isOther = k => k.startsWith('Other');
+    const lk = [...new Set(F.links.map(l => l.s))].map(k => ({ k, v: tot('s', k) }))
+      .sort((a, b) => (isOther(a.k) - isOther(b.k)) || b.v - a.v);
+    const rk = [...new Set(F.links.map(l => l.t))].map(k => ({ k, v: tot('t', k) }))
+      .sort((a, b) => ((b.k === F.right0) - (a.k === F.right0)) || (isOther(a.k) - isOther(b.k)) || b.v - a.v);
+    const T = 40, B = 14, gap = 9, total = F.links.reduce((a, l) => a + l.v, 0) || 1;
+    const k = 0.94 * Math.min((h - T - B - gap * (lk.length - 1)) / total, (h - T - B - gap * (rk.length - 1)) / total);
+    const xL = Math.min(150, w * 0.28), xR = w - Math.min(176, w * 0.33);
+    const place = (arr, x) => {
+      const used = arr.reduce((a, n) => a + Math.max(2, n.v * k), 0) + gap * (arr.length - 1);
+      let y = T + (h - T - B - used) / 2;
+      arr.forEach(n => { n.x = x; n.y = y; n.h = Math.max(2, n.v * k); n.off = 0; y += n.h + gap; });
+      let ly = -1e9;   // labels: at the node centre, nudged apart so they never collide
+      arr.forEach(n => { n.ly = Math.max(n.y + n.h / 2, ly + 14); ly = n.ly; });
+      const over = ly - (h - 6);
+      if (over > 0) arr.forEach(n => { n.ly -= over; });
+    };
+    place(lk, xL - 7); place(rk, xR);
+    const rIndex = l => rk.findIndex(n => n.k === l.t);
+    const links = F.links.slice().sort((a, b) => rIndex(a) - rIndex(b)).map(l => {
+      const a = lk.find(n => n.k === l.s), b = rk.find(n => n.k === l.t);
+      const t0 = l.v / a.v * a.h, t1 = l.v / b.v * b.h, y0 = a.y + a.off, y1 = b.y + b.off;
+      a.off += t0; b.off += t1;
+      const np = Math.min(40, Math.max(2, Math.round(Math.sqrt(l.v) * 1.6)));
+      return { l, y0, y1, t0, t1, rgb: hexToRgb(F.lcolor(l.s)),
+               parts: Array.from({ length: np }, (_, i) => ({ u: hash01(l.s + l.t + i), o: hash01(l.t + i + l.s), v: hash01(i + l.s) })) };
+    });
+    return { lk, rk, links, xa: xL, xb: xR };
+  }
+  function drawFlow(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data, F = d && d.flow;
+    if (!F) return noSignal(wd, P, t);
+    if (!F.links.length) return emptyNote(wd, P, F.empty);
+    const key = w + 'x' + h;
+    if (s.ref !== F || s.key !== key) {
+      if (s.ref !== F) s.g = deck.running ? 0 : 1;
+      s.ref = F; s.key = key; s.lay = flowLayout(F, w, h);
+    }
+    s.g = Math.min(1, s.g + dt * 0.7);
+    const { lk, rk, links, xa, xb } = s.lay, mx = (xa + xb) / 2;
+    const bz = (u, p0, p3) => { const v = 1 - u; return v * v * v * p0 + 3 * v * v * u * p0 + 3 * v * u * u * p3 + u * u * u * p3; };
+    const bx = u => { const v = 1 - u; return v * v * v * xa + 3 * v * v * u * mx + 3 * v * u * u * mx + u * u * u * xb; };
+    let hov = null;
+    if (wd.mx != null && wd.mx > xa && wd.mx < xb) {
+      let u = (wd.mx - xa) / (xb - xa);
+      for (let i = 0; i < 6; i++) u = Math.min(1, Math.max(0, u + (wd.mx - bx(u)) / (xb - xa)));
+      hov = links.find(k => { const y0 = bz(u, k.y0, k.y1), y1 = bz(u, k.y0 + k.t0, k.y1 + k.t1); return wd.my >= y0 - 1 && wd.my <= y1 + 1; }) || null;
+    }
+    const reach = xa + (xb - xa) * (1 - Math.pow(1 - s.g, 3));
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, reach, h); ctx.clip();
+    links.forEach(k => {
+      ctx.beginPath();
+      ctx.moveTo(xa, k.y0); ctx.bezierCurveTo(mx, k.y0, mx, k.y1, xb, k.y1);
+      ctx.lineTo(xb, k.y1 + k.t1); ctx.bezierCurveTo(mx, k.y1 + k.t1, mx, k.y0 + k.t0, xa, k.y0 + k.t0); ctx.closePath();
+      ctx.fillStyle = rgba(k.rgb, hov === k ? 0.5 : hov ? 0.1 : 0.22); ctx.fill();
+    });
+    ctx.restore();
+    links.forEach(k => {
+      for (const q of k.parts) {
+        const u = deck.running ? (q.u + t * (0.08 + 0.1 * q.v)) % 1 : q.u, x = bx(u);
+        if (x > reach) continue;
+        const yt = bz(u, k.y0, k.y1), yb = bz(u, k.y0 + k.t0, k.y1 + k.t1), y = yt + (yb - yt) * (0.15 + 0.7 * q.o);
+        const fade = Math.sin(Math.PI * u);
+        ctx.fillStyle = rgba(k.rgb, (hov && hov !== k ? 0.25 : 0.95) * fade);
+        ctx.fillRect(x - 1, y - 1, 2.2, 2.2);
+      }
+    });
+    ctx.textBaseline = 'middle';
+    lk.forEach(n => {
+      const rgb = hexToRgb(F.lcolor(n.k));
+      ctx.fillStyle = rgba(rgb, 1); ctx.fillRect(n.x, n.y, 7, n.h);
+      ctx.font = bodyFont(P); ctx.textAlign = 'right'; ctx.fillStyle = P.text;
+      const val = fmtN(n.v), vw = ctx.measureText(val).width;
+      ctx.fillText(val, n.x - 8, n.ly);
+      ctx.fillStyle = rgba(P.rgb, 0.8); ctx.fillText(fit(ctx, n.k, n.x - 30 - vw), n.x - 16 - vw, n.ly);
+    });
+    rk.forEach(n => {
+      const run = n.k === F.right0;
+      ctx.fillStyle = rgba(run ? P.rgb : P.hot, run ? 0.95 : 0.85); ctx.fillRect(n.x, n.y, 7, n.h);
+      ctx.font = bodyFont(P); ctx.textAlign = 'left'; ctx.fillStyle = P.text;
+      const val = fmtN(n.v), vw = ctx.measureText(val).width;
+      ctx.fillText(val, n.x + 14, n.ly);
+      ctx.fillStyle = rgba(P.rgb, 0.8); ctx.fillText(fit(ctx, n.k, w - n.x - 34 - vw), n.x + 22 + vw, n.ly);
+    });
+    ctx.textBaseline = 'alphabetic';
+    if (hov) wd.hover = hov.l.s + ' → ' + hov.l.t + ' · ' + fmtC(hov.l.v) + ' ' + F.unit;
+  }
+
+  // ---- lanes: one small multiple per top user, on one scale; a playhead replays the month ----
+  function drawLanes(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, d = deck.data;
+    if (d && d.ladder) return drawLadder(wd, P, t, dt);
+    const Ln = d && d.lanes;
+    if (!Ln) return noSignal(wd, P, t);
+    if (!Ln.rows.length) return emptyNote(wd, P, 'No usage in 30 days');
+    const T = 36, B = 22, L = 112, R = 46, rows = Ln.rows, rh = (h - T - B) / rows.length, n = Ln.times.length;
+    let max = 1;
+    rows.forEach(r => { for (const v of r.a) if (v > max) max = v; });
+    if (s.ref !== Ln) { s.ref = Ln; s.g = deck.running ? 0 : 1; }
+    s.g = Math.min(1, s.g + dt * 0.6);
+    const X = i => L + (w - L - R) * i / Math.max(1, n - 1);
+    const inPlot = wd.mx != null && wd.mx >= L && wd.mx <= w - R;
+    const ph = inPlot ? wd.mx : L + (deck.running ? (t * 0.035) % 1 : 1) * (w - L - R);
+    const idx = Math.max(0, Math.min(n - 1, Math.round((ph - L) / (w - L - R) * (n - 1))));
+    const m = Math.max(1, Math.floor((n - 1) * s.g));
+    rows.forEach((r, ri) => {
+      const y0 = T + ri * rh, base = y0 + rh - 3, top = y0 + 4, rgb = hexToRgb(r.color);
+      const Y = v => base - (base - top) * ((v || 0) / max);
+      ctx.fillStyle = rgba(P.rgb, 0.14); ctx.fillRect(L, base + 0.5, w - L - R, 1);
+      ctx.beginPath(); ctx.moveTo(X(0), base);
+      for (let i = 0; i <= m; i++) ctx.lineTo(X(i), Y(r.a[i]));
+      ctx.lineTo(X(m), base); ctx.closePath(); ctx.fillStyle = rgba(rgb, 0.3); ctx.fill();
+      ctx.beginPath();
+      for (let i = 0; i <= m; i++) i ? ctx.lineTo(X(i), Y(r.a[i])) : ctx.moveTo(X(0), Y(r.a[0]));
+      ctx.strokeStyle = rgba(rgb, 0.95); ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = rgba(rgb, 1); ctx.fillRect(12, y0 + rh / 2 - 4, 8, 8);
+      ctx.font = bodyFont(P); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = P.text;
+      ctx.fillText(fit(ctx, r.name, L - 34), 26, y0 + rh / 2);
+      if (idx <= m) {
+        const v = r.a[idx] || 0;
+        ctx.textAlign = 'right'; ctx.fillText(fmtN(v), w - 10, y0 + rh / 2);
+        ctx.beginPath(); ctx.arc(X(idx), Y(v), 2.6, 0, TAU); ctx.fillStyle = P.text; ctx.fill();
+      }
+      ctx.textBaseline = 'alphabetic';
+    });
+    ctx.fillStyle = rgba(P.rgb, 0.55); ctx.fillRect(Math.round(ph), T, 1, h - T - B + 2);
+    const ts = Ln.times[idx];
+    ctx.font = smallFont(P); ctx.textAlign = 'center'; ctx.fillStyle = rgba(P.rgb, 0.85);
+    ctx.fillText(ts ? HOUR_FMT.format(new Date(tparse(ts))) : '', Math.min(w - R - 40, Math.max(L + 40, ph)), h - 7);
+    ctx.textAlign = 'right'; ctx.fillStyle = rgba(P.rgb, 0.55); ctx.fillText(Ln.unit, w - 10, T - 6);
+    if (inPlot && ts) wd.hover = HOUR_FMT.format(new Date(tparse(ts))) + ' · ' + rows.map(r => r.name + ' ' + fmtN(r.a[idx] || 0)).join(' · ');
+  }
+  // ---- ladder (GPU weather): how long jobs of each size waited, on a log time axis ----
+  function drawLadder(wd, P, t, dt) {
+    const { ctx, w, h, s } = wd, Ld = deck.data.ladder;
+    if (!Ld.rows.length) return emptyNote(wd, P, 'No GPU jobs in 7 days');
+    const T = 36, B = 22, L = 104, R = 52, lo = 1 / 120;
+    const hi = Math.max(24, ...Ld.rows.map(r => Math.max(r.p90_h, r.mean_h || 0))) * 1.25;
+    const X = v => L + (w - L - R) * (Math.log(Math.max(lo, v)) - Math.log(lo)) / (Math.log(hi) - Math.log(lo));
+    if (s.ref !== Ld) { s.ref = Ld; s.g = deck.running ? 0 : 1; }
+    s.g = Math.min(1, s.g + dt * 0.6);
+    ctx.font = smallFont(P); ctx.textAlign = 'center';
+    let lastRight = -1e9;
+    [[1 / 60, '1 min'], [0.25, '15 min'], [1, '1 h'], [12, '12 h'], [24 * 7, '7 d']].forEach(([v, lab]) => {
+      if (v > hi) return;
+      const x = Math.round(X(v)), lw = ctx.measureText(lab).width;
+      ctx.fillStyle = rgba(P.rgb, 0.1); ctx.fillRect(x, T - 4, 1, h - T - B + 4);
+      if (x - lw / 2 < lastRight + 6) return;
+      ctx.fillStyle = rgba(P.rgb, 0.7); ctx.fillText(lab, x, h - 7);
+      lastRight = x + lw / 2;
+    });
+    ctx.textAlign = 'right'; ctx.fillStyle = rgba(P.rgb, 0.55); ctx.fillText('jobs', w - 10, T - 6);
+    const rh = (h - T - B) / Ld.rows.length;
+    let hov = null;
+    if (wd.mx != null && wd.my >= T && wd.my < h - B) hov = Ld.rows[Math.floor((wd.my - T) / rh)] || null;
+    let prevType = null;
+    Ld.rows.forEach((r, i) => {
+      const y = T + rh * (i + 0.5), rgb = hexToRgb(r.color);
+      if (prevType && prevType !== r.type) { ctx.fillStyle = rgba(P.rgb, 0.12); ctx.fillRect(12, T + rh * i, w - 22, 1); }
+      ctx.textBaseline = 'middle'; ctx.font = bodyFont(P); ctx.textAlign = 'left';
+      if (prevType !== r.type) { ctx.fillStyle = P.text; ctx.fillText(r.type, 12, y); }
+      prevType = r.type;
+      ctx.fillStyle = rgba(P.rgb, 0.75); ctx.fillText(r.size + (r.size === '1' ? ' GPU' : ' GPUs'), 52, y);
+      const x50 = X(r.p50_h), x90 = X(r.p90_h), xe = x50 + (x90 - x50) * (1 - Math.pow(1 - s.g, 3));
+      const bh = Math.min(7, rh * 0.45);
+      ctx.fillStyle = rgba(rgb, hov === r ? 0.75 : 0.5); ctx.fillRect(x50, y - bh / 2, Math.max(2, xe - x50), bh);
+      if (s.g >= 1) { ctx.fillStyle = rgba(rgb, 1); ctx.fillRect(x90 - 1, y - bh / 2 - 2, 2, bh + 4); }
+      ctx.beginPath(); ctx.arc(x50, y, bh / 2 + 1.5, 0, TAU); ctx.fillStyle = rgba(rgb, 1); ctx.fill();
+      if (r.mean_h != null && s.g >= 1) { ctx.fillStyle = P.text; ctx.fillRect(Math.round(X(r.mean_h)), y - bh / 2 - 3, 1, bh + 6); }
+      if (deck.running) for (let j = 0; j < 3; j++) {
+        const u = (t * 0.22 + j / 3 + hash01(r.type + r.size)) % 1, x = x50 + (xe - x50) * u;
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.75 * (1 - u)).toFixed(3) + ')'; ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
+      ctx.textAlign = 'right'; ctx.fillStyle = P.text; ctx.fillText(fmtN(r.n), w - 10, y);
+      ctx.textBaseline = 'alphabetic';
+    });
+    if (hov) wd.hover = hov.type + ' · ' + hov.size + (hov.size === '1' ? ' GPU' : ' GPUs') + ' · median ' + fmtWaitH(hov.p50_h) +
+      ' · 90% ' + fmtWaitH(hov.p90_h) + ' · mean ' + fmtWaitH(hov.mean_h) + ' · ' + fmtC(hov.n) + ' jobs';
+  }
+
   // ---- the loop ----
-  const WIDGETS = { globe: drawGlobe, gauges: drawGauges, radar: drawRadar, matrix: drawMatrix, scope: drawScope };
-  deckEl.querySelectorAll('canvas[data-w]').forEach(c => {
-    deck.widgets.push({ c, ctx: c.getContext('2d'), w: 0, h: 0, dpr: 1, draw: WIDGETS[c.dataset.w], s: {} });
+  const WIDGETS = { globe: drawGlobe, gauges: drawGauges, radar: drawRadar, matrix: drawMatrix, scope: drawScope,
+                    spark: drawSpark, heat: drawHeat, skyline: drawSkyline, donut: drawDonut, orbits: drawOrbits, flow: drawFlow, lanes: drawLanes };
+  // Slow-moving panels redraw every 2nd or 3rd frame (each redraw re-rasterises the canvas),
+  // except while the pointer is over them or they are still drawing in.
+  const SLOW_WIDGETS = { spark: 3, gauges: 2, matrix: 2, heat: 2, skyline: 2, donut: 2, lanes: 2 };
+  let stillRaf = 0;
+  const stillSoon = () => { if (!stillRaf) stillRaf = requestAnimationFrame(() => { stillRaf = 0; deckStill(); }); };
+  document.querySelectorAll('#skin-kpis canvas[data-w], #skin-deck canvas[data-w]').forEach(c => {
+    const panel = c.closest('.deck-panel');
+    const wd = { c, ctx: c.getContext('2d'), w: 0, h: 0, dpr: 1, draw: WIDGETS[c.dataset.w], s: {}, mx: null, my: null,
+                 metaEl: panel && panel.querySelector('.deck-meta'), meta: '', metaShown: null, hover: null,
+                 every: SLOW_WIDGETS[c.dataset.w] || 1, phase: deck.widgets.length };
+    deck.widgets.push(wd);
+    // hover readouts: the panel's header shows the value under the pointer
+    c.addEventListener('pointermove', e => { wd.mx = e.offsetX; wd.my = e.offsetY; if (!deck.running) stillSoon(); });
+    c.addEventListener('pointerleave', () => { wd.mx = wd.my = null; if (!deck.running) stillSoon(); });
   });
   const deckRO = new ResizeObserver(entries => {
     entries.forEach(e => {
@@ -2107,18 +3138,38 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
 
   function deckDraw(dt) {
     const P = pal(), t = deck.t;
+    const tb = window.__deckProf ? performance.now() : 0;
     drawBg(P, t, dt);
-    const r = deckEl.getBoundingClientRect();
-    if (r.bottom > 0 && r.top < innerHeight) {
-      for (const wd of deck.widgets) {
-        if (!wd.w || !wd.h) continue;
-        wd.ctx.setTransform(wd.dpr, 0, 0, wd.dpr, 0, 0);
-        wd.ctx.clearRect(0, 0, wd.w, wd.h);
-        wd.ctx.save();
-        wd.draw(wd, P, t, dt);
-        wd.ctx.restore();
+    if (tb) window.__deckProf.bg = (window.__deckProf.bg || 0) + performance.now() - tb;
+    const vh = innerHeight;   // read every layout box first, then draw and write text
+    deck.frame = (deck.frame || 0) + 1;
+    const vis = deck.widgets.map(wd => {
+      if (!wd.w || !wd.h) return false;
+      if (!deck.running) return true;
+      if (wd.every > 1 && (deck.frame + wd.phase) % wd.every && wd.mx == null && wd.drawn && (wd.s.g === undefined || wd.s.g >= 1)
+          && (wd.s.rev === undefined || wd.s.rev >= 1)) return false;
+      const r = wd.c.getBoundingClientRect();
+      return r.bottom > 0 && r.top < vh;
+    });
+    deck.widgets.forEach((wd, i) => {
+      if (!vis[i]) { wd.acc = Math.min(0.5, (wd.acc || 0) + dt); return; }   // skipped time still counts when it next draws
+      const dtw = dt + (wd.acc || 0);
+      wd.acc = 0;
+      wd.ctx.setTransform(wd.dpr, 0, 0, wd.dpr, 0, 0);
+      wd.ctx.clearRect(0, 0, wd.w, wd.h);
+      wd.ctx.save();
+      wd.hover = null;
+      const t0 = window.__deckProf ? performance.now() : 0;
+      wd.draw(wd, P, t, dtw);
+      wd.drawn = true;
+      if (t0) window.__deckProf[wd.c.dataset.w] = (window.__deckProf[wd.c.dataset.w] || 0) + performance.now() - t0;
+      wd.ctx.restore();
+      if (wd.metaEl) {
+        const m = wd.hover || wd.meta || '';
+        if (m !== wd.metaShown) { wd.metaShown = m; wd.metaEl.textContent = m; wd.metaEl.classList.toggle('live', !!wd.hover); }
       }
-    }
+    });
+    kpiTick(dt);
     if (deck.running) feedTick(dt);
     const c = new Date().toTimeString().slice(0, 8);
     if (c !== deck.clock) { deck.clock = c; clockEl.textContent = c; }
@@ -2131,7 +3182,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   }
   function deckFrame(now) {
     deck.raf = requestAnimationFrame(deckFrame);
-    if (document.hidden || now - deck.last < 30) return;
+    // HUD draws at ~33 fps; the phosphor terminal at ~22, which suits it and costs a third less
+    if (document.hidden || now - deck.last < (skin === 'terminal' ? 45 : 30)) return;
     const dt = Math.min(0.1, (now - deck.last) / 1000);
     deck.last = now; deck.t += dt;
     deckDraw(dt);
@@ -2514,13 +3566,21 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   // across runs), so a user has the same color in every chart.
   const SERIES_LIGHT = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
   const SERIES_DARK  = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'];
+  // The presentation styles use one luminous palette in the same hue order (each user keeps
+  // their hue family), checked with the dataviz validator on both style surfaces (#04111c,
+  // #061008): lightness band, chroma, adjacent CVD dE >= 11.2, normal-vision dE >= 18.2, 3:1.
+  const SERIES_SKIN = ['#04aadc', '#e76d04', '#019d7e', '#ba9c0a', '#e9548d', '#5fb506', '#8479ee', '#de3d34'];
+  const OTHER_SKIN = '#5b6b74';
+  const skinOn = () => document.documentElement.hasAttribute('data-skin');
+  function seriesFor(dark) { return skinOn() ? SERIES_SKIN : (dark ? SERIES_DARK : SERIES_LIGHT); }
+  function otherFor(dark) { return skinOn() ? OTHER_SKIN : (dark ? OTHER_COLOR.dark : OTHER_COLOR.light); }
   const OTHER_COLOR = { light: '#a3a29c', dark: '#6b6a64' };
 
   function userColor(data, user) {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
     const slot = (data.user_colors || {})[user];
-    if (slot === undefined) return { color: dark ? OTHER_COLOR.dark : OTHER_COLOR.light, other: true };
-    return { color: (dark ? SERIES_DARK : SERIES_LIGHT)[slot], other: false };
+    if (slot === undefined) return { color: otherFor(dark), other: true };
+    return { color: seriesFor(dark)[slot], other: false };
   }
 
   // Users with a color slot first, in slot order; then everyone else.
@@ -2562,7 +3622,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
       s.dates[0] + '.';
 
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const grey = dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    const grey = otherFor(dark);
     const x = s.dates;
     const bar = (y, name, color, extra) => Object.assign({
       x, y, name, type: 'bar', width: 0.8 * 86400000,   // explicit: with one date Plotly would make it 1 ms wide
@@ -2643,9 +3703,9 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
 
   function weatherColor(type) {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const series = dark ? SERIES_DARK : SERIES_LIGHT;
+    const series = seriesFor(dark);
     const i = WEATHER_TYPES.indexOf(type);
-    return i >= 0 ? series[i] : (dark ? OTHER_COLOR.dark : OTHER_COLOR.light);
+    return i >= 0 ? series[i] : (otherFor(dark));
   }
 
   // Hours as a short duration: 40 s, 12 min, 3.4 h, 2.1 d.
@@ -2867,10 +3927,16 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     renderWeather();
   });
 
-  document.querySelectorAll('.wrange-btn').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('.wrange-btn').forEach(x => x.classList.remove('active'));
+  // The weather tab's own time range, also kept across reloads.
+  const wrangeBtns = document.querySelectorAll('.wrange-btn');
+  const savedWeatherHours = +localStorage.getItem('weatherHours');
+  if ([...wrangeBtns].some(b => +b.dataset.hours === savedWeatherHours)) weatherHours = savedWeatherHours;
+  wrangeBtns.forEach(x => x.classList.toggle('active', +x.dataset.hours === weatherHours));
+  wrangeBtns.forEach(b => b.addEventListener('click', () => {
+    wrangeBtns.forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     weatherHours = +b.dataset.hours;
+    localStorage.setItem('weatherHours', String(weatherHours));
     renderWeather();
   }));
 
@@ -2882,8 +3948,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     document.getElementById('monthly-title').textContent = 'Monthly GPU Usage (' + currentTab + ')';
 
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const series = dark ? SERIES_DARK : SERIES_LIGHT;
-    const other = dark ? OTHER_COLOR.dark : OTHER_COLOR.light;
+    const series = seriesFor(dark);
+    const other = otherFor(dark);
     const fmtMonth = r => {
       const [y, m] = r.month.split('-').map(Number);
       const label = new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
