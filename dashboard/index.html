@@ -120,7 +120,7 @@ body {
   flex-wrap: wrap;
 }
 .controls label { font-size: 0.85rem; font-weight: 600; margin-right: 4px; }
-.range-btn, .wrange-btn, .wscope-btn, .wtype-btn {
+.range-btn, .wrange-btn, .grange-btn, .wscope-btn, .wtype-btn {
   padding: 5px 14px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -129,7 +129,7 @@ body {
   cursor: pointer;
   font-size: 0.82rem;
 }
-.range-btn.active, .wrange-btn.active, .wscope-btn.active, .wtype-btn.active {
+.range-btn.active, .wrange-btn.active, .grange-btn.active, .wscope-btn.active, .wtype-btn.active {
   background: var(--accent);
   color: #fff;
   border-color: var(--accent);
@@ -252,6 +252,30 @@ tr:nth-child(even) { background: var(--table-stripe); }
 #storage-unread-section h3 { font-size: 0.95rem; margin: 18px 0 4px; }
 #storage-unread-table td:nth-child(n+3), #storage-unread-table th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
 #monthly-table td:not(:first-child), #monthly-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+/* All GPUs tab: one card per QoS, one square per GPU in its limit */
+.gpus-headline { font-size: 1.5rem; font-weight: 600; margin-bottom: 4px; }
+.gpu-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; padding: 0 24px 12px; }
+.gpu-card { min-width: 0; padding: 14px 16px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; }
+.gpu-card-head { display: flex; align-items: baseline; gap: 10px; }
+.gpu-card-head h3 { font-size: 1rem; }
+.gpu-count { margin-left: auto; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gpu-state { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 600; }
+.gpu-state i { width: 9px; height: 9px; border-radius: 50%; background: #0ca30c; }
+.gpu-state.full i { border-radius: 1px; background: #d03b3b; }
+.gpu-row-label { margin: 10px 0 5px; font-size: 0.78rem; color: var(--text-secondary); }
+.gpu-slots { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.gpu-slot { width: 18px; height: 18px; border-radius: 3px; border: 1px solid var(--text-secondary); }
+.gpu-slot.used { border-color: transparent; }
+.gpu-slot.wait { border: 2px dashed; }
+.gpu-more { font-size: 0.8rem; color: var(--text-secondary); }
+.gpu-card table { margin-top: 12px; font-size: 0.82rem; }
+.gpu-card th, .gpu-card td { padding: 5px 6px; vertical-align: top; }
+.gpu-card th:first-child, .gpu-card td:first-child { padding-left: 0; }
+.gpu-card tr { background: none; }
+.gpu-card .sub, .gpu-cluster .sub { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+.gpu-foot { margin-top: 10px; font-size: 0.78rem; color: var(--text-secondary); }
+.gpu-cluster td:nth-child(n+2), .gpu-cluster th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+#gpus-section .chart-box { height: 270px; }
 .status-bar {
   padding: 4px 24px;
   font-size: 0.78rem;
@@ -825,6 +849,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   <button class="tab" data-tab="p.chang-b">p.chang-b</button>
   <button class="tab" data-tab="cmsdata">cmsdata</button>
   <button class="tab" data-tab="cmsdata-b">cmsdata-b</button>
+  <button class="tab" data-tab="all-gpus">All GPUs</button>
   <button class="tab" data-tab="gpu-weather">GPU weather</button>
 </div>
 <div class="skin-ticker" id="skin-ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
@@ -989,6 +1014,29 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   </div>
 </div>
 
+<div id="gpus-section" hidden>
+  <div class="table-section monthly-head">
+    <p class="gpus-headline" id="gpus-headline"></p>
+    <p class="monthly-note" id="gpus-note"></p>
+  </div>
+  <div class="gpu-cards" id="gpu-cards" style="margin-top:12px"></div>
+  <div class="table-section">
+    <h2>Free on HiPerGator <span class="h-note">(all groups; a job needs a free GPU here as well as room in its QoS)</span></h2>
+    <table class="gpu-cluster" id="gpus-cluster">
+      <thead><tr><th>GPU</th><th>Free</th><th>In use</th><th>Offline</th><th>GPUs requested by waiting jobs</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="controls">
+    <label>Time Range:</label>
+    <button class="grange-btn" data-hours="24">24h</button>
+    <button class="grange-btn" data-hours="72">3d</button>
+    <button class="grange-btn active" data-hours="168">7d</button>
+    <button class="grange-btn" data-hours="720">30d</button>
+  </div>
+  <div class="grid" id="gpus-charts"></div>
+</div>
+
 <div id="weather-section" hidden>
   <div class="table-section monthly-head">
     <h2 id="weather-title">GPU weather: all of HiPerGator</h2>
@@ -1060,6 +1108,9 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   // Cluster-wide GPU queue conditions (gpu_weather.py), its own tab.
   const WEATHER_TAB = 'gpu-weather', WEATHER_FILE = 'gpu_weather.json';
   const WEATHER_TYPES = ['L4', 'B200', 'RTX Pro 6000'];
+  // Every QoS with a GPU limit on one page, from the same data_<qos>.json files.
+  const GPUS_TAB = 'all-gpus';
+  let gpusHours = 168;
   let weatherHours = 168;
   let weatherShowAll = false;
   let weatherScope = localStorage.getItem('weatherScope') === 'ours' ? 'ours' : 'all';
@@ -1093,11 +1144,18 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   const lastUpdatedEl = document.getElementById('last-updated');
   const statusBar = document.getElementById('status-bar');
 
-  // Tab switching
+  // Tab switching. The tab chosen comes back on reload (a saved name that no
+  // longer has a tab is ignored).
+  const savedTab = localStorage.getItem('currentTab');
+  if ([...tabs].some(t => t.dataset.tab === savedTab)) {
+    currentTab = savedTab;
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === savedTab));
+  }
   tabs.forEach(t => t.addEventListener('click', () => {
     tabs.forEach(x => x.classList.remove('active'));
     t.classList.add('active');
     currentTab = t.dataset.tab;
+    localStorage.setItem('currentTab', currentTab);
     renderQoS();
   }));
 
@@ -1694,7 +1752,7 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   function deckRefresh() {
     if (!skin) return;
     const prev = deck.data && deck.data.name;
-    deck.data = currentTab === WEATHER_TAB ? deckWeather() : deckQoS();
+    deck.data = currentTab === WEATHER_TAB || currentTab === GPUS_TAB ? deckWeather() : deckQoS();
     const d = deck.data, wx = d && d.kind === 'weather';
     if (d && d.name !== prev) deck.feed.i = 0;
     if (d) Object.assign(d, wx ? weatherExtra(d) : qosExtra(d));
@@ -3317,31 +3375,39 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     return h >= 24 ? Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? h + ' h ' + m + ' min' : m + ' min';
   }
 
+  // The data behind a tab; for All GPUs, the oldest of the QoSes it shows.
+  function tabData(tab) {
+    if (tab !== GPUS_TAB) return cache[tab];
+    return gpuQoSList().map(q => cache[q]).sort((a, b) => dataAgeMs(b) - dataAgeMs(a))[0];
+  }
+
   // Warn when a QoS's data stopped updating (the collector failed for it), so
   // stale charts never pass for current ones. Tabs with stale data get a mark.
   function updateStale() {
     tabs.forEach(t => {
-      const stale = dataAgeMs(cache[t.dataset.tab]) > STALE_MS;
+      const stale = dataAgeMs(tabData(t.dataset.tab)) > STALE_MS;
       t.classList.toggle('stale', stale);
       t.title = stale ? 'Data for this QoS is stale' : '';
     });
     const banner = document.getElementById('stale-banner');
-    const data = cache[currentTab];
+    const data = tabData(currentTab);
     const age = dataAgeMs(data);
     banner.hidden = !(age > STALE_MS);
     if (banner.hidden) return;
     const when = new Date(Date.parse(data.metadata.last_updated)).toLocaleString();
     banner.innerHTML = '<span class="stale-icon" aria-hidden="true">!</span><span><strong>Stale data:</strong> ' +
-      currentTab + ' was last updated ' + when + ' (' + fmtAge(age) + ' ago). ' +
+      (currentTab === GPUS_TAB ? data.metadata.qos : currentTab) + ' was last updated ' + when + ' (' + fmtAge(age) + ' ago). ' +
       'Collection is failing for this tab, so the charts stop at that time.</span>';
   }
 
   function renderQoS() {
     deckRefresh();
-    const weather = currentTab === WEATHER_TAB;
-    document.getElementById('qos-section').hidden = weather;
+    const weather = currentTab === WEATHER_TAB, allGpus = currentTab === GPUS_TAB;
+    document.getElementById('qos-section').hidden = weather || allGpus;
     document.getElementById('weather-section').hidden = !weather;
+    document.getElementById('gpus-section').hidden = !allGpus;
     if (weather) { renderWeather(); return; }
+    if (allGpus) { renderAllGpus(); return; }
     const data = cache[currentTab];
     if (!data) return;
 
@@ -3938,6 +4004,161 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     weatherHours = +b.dataset.hours;
     localStorage.setItem('weatherHours', String(weatherHours));
     renderWeather();
+  }));
+
+  // ---- All GPUs tab: every QoS with a GPU limit side by side ----
+  const sumVals = o => Object.values(o || {}).reduce((s, v) => s + v, 0);
+  const plural = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
+
+  function gpuQoSList() {
+    return Object.keys(DATA_FILES).filter(q => {
+      const d = cache[q];
+      return d && d.observables_snapshot && ((d.thresholds || {}).NGPUS > 0 ||
+        Object.values(d.observables_snapshot.NGPUS || {}).some(a => lastOf(a) > 0));
+    });
+  }
+
+  // One user -> color map for the whole page. A user keeps the slot they have on
+  // their QoS tab; when two QoSes gave one slot to different people, the later one
+  // takes a free slot (grey "Other" once all 8 are taken).
+  function gpuPageColors(qoses) {
+    const colors = {}, taken = new Set(), clash = [];
+    const usesGpu = (d, u) => [d.observables_snapshot, d.observables_snapshot_pending]
+      .some(o => ((o && o.NGPUS && o.NGPUS[u]) || []).some(v => v > 0)) || ((d.pending_now || {})[u] || {}).NGPUS > 0;
+    qoses.forEach(q => {
+      const d = cache[q];
+      const names = [...new Set(d.users.concat(Object.keys(d.pending_now || {}), Object.keys((d.observables_snapshot_pending || {}).NGPUS || {})))];
+      usersBySlot(d, names).filter(u => usesGpu(d, u)).forEach(u => {
+        if (colors[u] !== undefined || clash.includes(u)) return;
+        const slot = (d.user_colors || {})[u];
+        if (slot === undefined || taken.has(slot)) { clash.push(u); return; }
+        colors[u] = slot; taken.add(slot);
+      });
+    });
+    clash.forEach(u => {
+      const free = SERIES_LIGHT.findIndex((_, i) => !taken.has(i));
+      if (free >= 0) { colors[u] = free; taken.add(free); }
+    });
+    return colors;
+  }
+
+  // What a Slurm pending reason means for someone waiting on a GPU.
+  function waitClass(reason) {
+    if (/^(QOS|Assoc)/.test(reason)) return 'limit';
+    if (reason === 'Priority' || reason === 'Resources') return 'cluster';
+    return 'other';
+  }
+  const WAIT_TEXT = { limit: 'held by this QoS\'s limit', cluster: 'waiting for a free GPU on HiPerGator', other: 'not ready to run' };
+
+  function gpuNow(q) {
+    const d = cache[q], obs = d.observables_snapshot, limit = (d.thresholds || {}).NGPUS || 0;
+    const typesOf = u => Object.fromEntries(Object.entries(d.gpu_types || {})
+      .map(([t, key]) => [t, lastOf((obs[key] || {})[u])]).filter(([, n]) => n > 0));
+    const total = k => Object.values(obs[k] || {}).reduce((s, a) => s + lastOf(a), 0);
+    const pend = d.pending_now || {};
+    const names = [...new Set(Object.keys(obs.NGPUS || {}).concat(Object.keys(pend)))];
+    const users = names.map(u => {
+      const p = pend[u] || {};
+      // Older files have no GPU-only reasons: fall back to the user's reasons over all jobs.
+      const why = p.gpu_reasons || p.reasons || {};
+      return { user: u, used: lastOf((obs.NGPUS || {})[u]), types: typesOf(u), wait: p.NGPUS || 0, waitTypes: p.gpu_types || {}, why };
+    }).filter(r => r.used > 0 || r.wait > 0).sort((a, b) => b.used - a.used || b.wait - a.wait);
+    const waits = {};
+    users.forEach(r => {
+      if (!r.wait) return;
+      const n = sumVals(r.why) || 1;
+      Object.entries(r.why).forEach(([reason, k]) => {
+        const c = waitClass(reason);
+        waits[c] = (waits[c] || 0) + r.wait * k / n;
+      });
+    });
+    const used = users.reduce((s, r) => s + r.used, 0);
+    return { q, d, limit, used, free: Math.max(0, limit - used), wait: users.reduce((s, r) => s + r.wait, 0), waits, users,
+             cpu: total('NCPUS'), cpuLimit: (d.thresholds || {}).NCPUS || 0, mem: total('MEMORY'), memLimit: (d.thresholds || {}).MEMORY || 0 };
+  }
+
+  function renderAllGpus() {
+    const qoses = gpuQoSList();
+    updateStale();
+    if (!qoses.length) { document.getElementById('gpus-headline').textContent = 'No GPU data yet'; return; }
+    lastUpdatedEl.textContent = 'Updated: ' + tabData(GPUS_TAB).metadata.last_updated;
+    const pageColors = { user_colors: gpuPageColors(qoses) };
+    const color = u => userColor(pageColors, u).color;
+    const rows = qoses.map(gpuNow);
+    const add = k => rows.reduce((s, r) => s + r[k], 0);
+    const limit = add('limit'), free = add('free'), wait = add('wait');
+    document.getElementById('gpus-headline').textContent =
+      (free ? add('used') + ' of ' + limit + ' GPUs in use, ' + free + ' free' : 'All ' + limit + ' GPUs in use') +
+      (wait ? ', ' + wait.toLocaleString() + ' waiting' : ', none waiting');
+    document.getElementById('gpus-note').textContent = 'Every QoS of ours with a GPU limit, from the last collection (every 10 min). ' +
+      'Each square is one GPU of the QoS limit, colored by who is using it. "Free" is room left in the QoS; ' +
+      'the job still needs a free GPU on HiPerGator (table below).';
+
+    const typeText = o => Object.entries(o).map(([t, n]) => n + ' ' + t).join(', ');
+    const MAX_WAIT_SLOTS = 40;
+    document.getElementById('gpu-cards').innerHTML = rows.map(r => {
+      const slots = r.users.flatMap(u => Object.entries(u.types).flatMap(([t, n]) => Array(Math.round(n)).fill(
+        '<span class="gpu-slot used" style="background:' + color(u.user) + '" title="' + esc(u.user + ' · ' + t) + '"></span>')));
+      const empty = Array(Math.max(0, Math.round(r.free))).fill('<span class="gpu-slot" title="Free"></span>');
+      const queue = r.users.flatMap(u => Array(u.wait).fill(
+        '<span class="gpu-slot wait" style="border-color:' + color(u.user) + '" title="' + esc(u.user + ' · waiting (' + Object.keys(u.why).join(', ') + ')') + '"></span>'));
+      const full = r.limit > 0 && r.used >= r.limit;
+      const share = (v, max, unit) => Math.round(v).toLocaleString() + (max ? ' of ' + max.toLocaleString() : '') + unit + (max && v >= 0.98 * max ? ' (full)' : '');
+      return '<section class="gpu-card"><div class="gpu-card-head"><h3>' + esc(r.q) + '</h3>' +
+        '<span class="gpu-state' + (full ? ' full' : '') + '"><i></i>' + (full ? 'Full' : r.free + ' free') + '</span>' +
+        '<span class="gpu-count">' + r.used + ' / ' + (r.limit || 'no limit') + '</span></div>' +
+        '<div class="gpu-row-label">In use</div><div class="gpu-slots">' + slots.concat(empty).join('') + '</div>' +
+        '<div class="gpu-row-label">' + (r.wait ? ['limit', 'cluster', 'other'].filter(c => r.waits[c] >= 0.5)
+            .map(c => plural(Math.round(r.waits[c]), 'GPU') + ' ' + WAIT_TEXT[c]).join('; ') : 'Nothing waiting') + '</div>' +
+        (r.wait ? '<div class="gpu-slots">' + queue.slice(0, MAX_WAIT_SLOTS).join('') +
+          (queue.length > MAX_WAIT_SLOTS ? '<span class="gpu-more">+' + (queue.length - MAX_WAIT_SLOTS).toLocaleString() + ' more</span>' : '') + '</div>' : '') +
+        (r.users.length ? '<table><thead><tr><th>User</th><th>In use</th><th>Waiting</th></tr></thead><tbody>' + r.users.map(u =>
+          '<tr><td>' + swatch(pageColors, u.user) + esc(u.user) + '</td><td>' + (u.used ? u.used + '<span class="sub">' + esc(typeText(u.types)) + '</span>' : '–') +
+          '</td><td>' + (u.wait ? u.wait + '<span class="sub">' + esc(typeText(u.waitTypes)) + '; ' + esc(Object.keys(u.why).join(', ')) + '</span>' : '–') + '</td></tr>').join('') +
+          '</tbody></table>' : '') +
+        '<div class="gpu-foot">CPUs ' + share(r.cpu, r.cpuLimit, '') + ' · Memory ' + share(r.mem, r.memLimit, ' GB') + '</div></section>';
+    }).join('');
+
+    const w = cache[WEATHER_TAB], now = w && (w.scopes ? w.scopes.all : w).now;
+    document.querySelector('#gpus-cluster tbody').innerHTML = !now ? '<tr><td colspan="5">No cluster data</td></tr>' :
+      w.types.filter(t => now[t]).map(t => '<tr><td>' + esc(t) + '</td><td>' + now[t].free + '</td><td>' + now[t].used + ' of ' + now[t].total +
+        '</td><td>' + now[t].offline + '</td><td>' + (now[t].pend_gpu_gpus || 0).toLocaleString() + '</td></tr>').join('') +
+      (now['Any GPU'] && now['Any GPU'].pend_gpu_gpus ? '<tr><td>Any GPU<span class="sub">jobs that accept several types</span></td><td></td><td></td><td></td><td>' +
+        now['Any GPU'].pend_gpu_gpus.toLocaleString() + '</td></tr>' : '');
+
+    // In use (left) and waiting (right) for each QoS, sampled every 10 min.
+    const grid = document.getElementById('gpus-charts'), id = (q, k) => 'chart-g-' + k + '-' + q;
+    if (grid.dataset.qoses !== qoses.join()) {
+      grid.dataset.qoses = qoses.join();
+      grid.innerHTML = qoses.map(q => ['run', 'pend'].map(k =>
+        '<div class="chart-container"><div id="' + id(q, k) + '" class="chart-box"></div></div>').join('')).join('');
+      if (skin) ensureScans();
+    }
+    const colors = getPlotColors();
+    rows.forEach(({ q, d }) => {
+      const times = d.time_idxs_snapshot, cutoff = Date.now() - gpusHours * 3600 * 1000;
+      const start = Math.max(0, times.findIndex(t => Date.parse(t) >= cutoff)), end = times.length;
+      const x = toZonedTimes(times.slice(start));
+      [['run', d.observables_snapshot, q + ': GPUs in use', 'No GPUs used in this period'],
+       ['pend', d.observables_snapshot_pending, q + ': GPUs waiting', 'No GPU jobs waited in this period']].forEach(([k, obs, title, empty]) => {
+        const perUser = (obs && obs.NGPUS) || {};
+        const traces = userTraces({ user_colors: pageColors.user_colors, users: Object.keys(perUser) }, perUser, start, end, x, true);
+        traces.forEach(t => { t.hovertemplate = t.hovertemplate.replace('.1f', '.0f'); });
+        const layout = chartLayout(colors, title, 'GPUs', x, k === 'run' ? limitSegments(d, 'NGPUS', times[start], times[end - 1]) : 0);
+        layout.xaxis.type = 'date';
+        layout.xaxis.range = [x[0], x[x.length - 1]];   // same span in every chart, so they line up
+        const top = Math.max(k === 'run' ? (d.thresholds || {}).NGPUS || 0 : 0, ...sumUsers(perUser, start, end));
+        if (top <= 5) layout.yaxis.dtick = 1;   // no half GPUs on the axis
+        if (!traces.length) withEmptyState(layout, empty, x, colors);
+        Plotly.react(id(q, k), traces, layout, { responsive: true, displayModeBar: true });
+      });
+    });
+  }
+
+  document.querySelectorAll('.grange-btn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.grange-btn').forEach(x => x.classList.toggle('active', x === b));
+    gpusHours = parseInt(b.dataset.hours);
+    renderAllGpus();
   }));
 
   function renderMonthly(colors) {

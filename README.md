@@ -54,6 +54,14 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   size, TB untouched for a year, newest file, last Slurm job, 1-/7-day change, and
   "partial" / "inactive?" tags) plus who owns the space the scan can't read. See
   "Daily Storage Scan" below
+- "All GPUs" tab: every QoS with a GPU limit (avery, cms.users, p.chang) on one page. A headline
+  (in use / free / waiting over all of them), then a card per QoS with one square per GPU of its
+  limit colored by user, "Full" or how many are free, the GPUs waiting and why (held by the QoS's own
+  limit, waiting for a free GPU on HiPerGator, or not ready to run), who holds and wants what, and
+  CPU/memory use against the limits. Below: free GPUs on HiPerGator by type, and GPUs in use and
+  waiting over 24 h to 30 days for each QoS. QoSes are picked by their Slurm GPU limit, so a new one
+  shows up once it is in `DATA_FILES`. Users keep their QoS-tab color unless two QoSes gave the same
+  color to different people
 - "GPU weather" tab: cluster-wide GPU conditions from every user's GPU jobs. Right now
   (GPUs in use / free / offline per type, jobs waiting for GPUs vs held by their own
   group's limit, wait to start in the last 24 h and 1 h), wait by job size, 30-day
@@ -63,7 +71,7 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   toggle switches the tables and charts between every user's jobs and ours (our GPUs in
   use, jobs held by our own caps, our QoS caps in the note); the bottom jobs table is
   always ours. See "GPU Weather" below
-- Dark mode (persisted in browser)
+- Dark mode, the time range and the selected tab are remembered in the browser across reloads
 - Hidden presentation styles: the faint dot at the right end of the header cycles Standard → HUD
   (holographic cyan) → Terminal (green-phosphor CRT). Each adds, from data already on the page:
   - a ticker under the tabs with every QoS (CPU/GPU vs limit, change in 24 h, queue, "Near cap" /
