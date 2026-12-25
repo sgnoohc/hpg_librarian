@@ -273,6 +273,7 @@ tr:nth-child(even) { background: var(--table-stripe); }
 .gpu-card th:first-child, .gpu-card td:first-child { padding-left: 0; }
 .gpu-card tr { background: none; }
 .gpu-card .sub, .gpu-cluster .sub { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+.table-scroll { overflow-x: auto; }
 .gpu-foot { margin-top: 10px; font-size: 0.78rem; color: var(--text-secondary); }
 .gpu-cluster td:nth-child(n+2), .gpu-cluster th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
 #gpus-section .chart-box { height: 270px; }
@@ -1035,6 +1036,19 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
     <button class="grange-btn" data-hours="720">30d</button>
   </div>
   <div class="grid" id="gpus-charts"></div>
+  <div id="gpu-util" hidden>
+    <div class="table-section monthly-head">
+      <h2>How busy the GPUs are</h2>
+      <p class="monthly-note" id="gpu-util-note"></p>
+    </div>
+    <div class="grid">
+      <div class="chart-container"><div id="chart-util-days" class="chart-box"></div></div>
+      <div class="chart-container"><div id="chart-util-live" class="chart-box"></div></div>
+    </div>
+    <div class="table-section table-scroll">
+      <table class="gpu-cluster" id="gpu-util-table"><thead></thead><tbody></tbody></table>
+    </div>
+  </div>
 </div>
 
 <div id="weather-section" hidden>
@@ -1110,6 +1124,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
   const WEATHER_TYPES = ['L4', 'B200', 'RTX Pro 6000'];
   // Every QoS with a GPU limit on one page, from the same data_<qos>.json files.
   const GPUS_TAB = 'all-gpus';
+  const UTIL_FILE = 'gpu_util.json';   // GPU utilization (gpu_util.py)
+  let gpuUtil = null;
   let gpusHours = 168;
   let weatherHours = 168;
   let weatherShowAll = false;
@@ -3332,6 +3348,8 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
       if (summary && byUser) monthly = { summary, byUser };
       const w = await fetchJSON(WEATHER_FILE).catch(e => { console.error(e); return null; });
       if (w) cache[WEATHER_TAB] = w;
+      const util = await fetchJSON(UTIL_FILE).catch(e => { console.error(e); return null; });
+      if (util) gpuUtil = util;
       statusBar.textContent = 'Data loaded at ' + new Date().toLocaleTimeString();
       const meta = cache[currentTab] && cache[currentTab].metadata;
       if (meta && meta.last_updated) {
@@ -4112,8 +4130,10 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
             .map(c => plural(Math.round(r.waits[c]), 'GPU') + ' ' + WAIT_TEXT[c]).join('; ') : 'Nothing waiting') + '</div>' +
         (r.wait ? '<div class="gpu-slots">' + queue.slice(0, MAX_WAIT_SLOTS).join('') +
           (queue.length > MAX_WAIT_SLOTS ? '<span class="gpu-more">+' + (queue.length - MAX_WAIT_SLOTS).toLocaleString() + ' more</span>' : '') + '</div>' : '') +
-        (r.users.length ? '<table><thead><tr><th>User</th><th>In use</th><th>Waiting</th></tr></thead><tbody>' + r.users.map(u =>
+        (r.users.length ? '<table><thead><tr><th>User</th><th>In use</th><th title="GPU utilization at the last collection. Slurm shows it only for ' +
+          esc(gpuUtil ? gpuUtil.metadata.live_user : 'the collector') + '&#39;s own running jobs.">Busy now</th><th>Waiting</th></tr></thead><tbody>' + r.users.map(u =>
           '<tr><td>' + swatch(pageColors, u.user) + esc(u.user) + '</td><td>' + (u.used ? u.used + '<span class="sub">' + esc(typeText(u.types)) + '</span>' : '–') +
+          '</td><td>' + busyNow(r.q, u) +
           '</td><td>' + (u.wait ? u.wait + '<span class="sub">' + esc(typeText(u.waitTypes)) + '; ' + esc(Object.keys(u.why).join(', ')) + '</span>' : '–') + '</td></tr>').join('') +
           '</tbody></table>' : '') +
         '<div class="gpu-foot">CPUs ' + share(r.cpu, r.cpuLimit, '') + ' · Memory ' + share(r.mem, r.memLimit, ' GB') + '</div></section>';
@@ -4153,6 +4173,103 @@ html.skin-glitch[data-skin="terminal"] :is(.header h1, .skin-deck, .tabs, .grid)
         Plotly.react(id(q, k), traces, layout, { responsive: true, displayModeBar: true });
       });
     });
+    renderGpuUtil(colors, pageColors);
+  }
+
+  // Live utilization of a user's running GPUs in one QoS (mean over the GPUs), where
+  // Slurm lets us read it; "–" otherwise, or when the last sample is old.
+  function busyNow(q, u) {
+    if (!u.used || !gpuUtil || dataAgeMs(gpuUtil) > STALE_MS) return '–';
+    const jobs = gpuUtil.now.filter(j => j.qos === q && j.user === u.user);
+    const n = jobs.reduce((s, j) => s + j.gpus, 0);
+    if (!n) return '–';
+    const mean = k => jobs.reduce((s, j) => s + j.gpus * (j[k] || 0), 0) / n;
+    return Math.round(mean('util')) + '%<span class="sub">' + mean('mem_gb').toFixed(mean('mem_gb') < 10 ? 1 : 0) + ' GB' + (n > 1 ? ' per GPU' : '') + '</span>';
+  }
+
+  // GPU utilization over the page's time range. Finished jobs carry only their PEAK
+  // (Slurm keeps no average); a true average exists only for jobs sampled while running.
+  const UTIL_BANDS = [[0, 25, 'under 25%'], [25, 50, '25–49%'], [50, 75, '50–74%'], [75, 101, '75–100%']];
+  const UTIL_COLORS = { light: ['#84b9f3', '#338ced', '#1b64be', '#0e3d7e'], dark: ['#1757ac', '#257de0', '#6aabf1', '#b6d5f8'] };
+  function renderGpuUtil(colors, pageColors) {
+    const box = document.getElementById('gpu-util');
+    box.hidden = !gpuUtil;
+    if (!gpuUtil) return;
+    const U = gpuUtil, J = U.jobs, me = U.metadata.live_user;
+    const nowS = Date.now() / 1000, cut = nowS - gpusHours * 3600;
+    const iso = s => new Date(s * 1000).toISOString();
+    const stale = dataAgeMs(U) > STALE_MS;
+    document.getElementById('gpu-util-note').textContent = (stale ? 'These numbers are ' + fmtAge(dataAgeMs(U)) + ' old: collection is failing. ' : '') +
+      'GPU utilization = share of time the GPU was running something. For finished jobs Slurm keeps only the peak: a low peak means the GPU was never busy, ' +
+      'but a high one doesn\'t mean it was busy the whole time. ' + me + '\'s own jobs are also sampled every 10 min while they run' +
+      (U.metadata.samples_since ? ' (since ' + fmtWhen(iso(U.metadata.samples_since)) + ')' : '') + ', which gives a real average; ' +
+      'Slurm doesn\'t allow that for other users\' jobs. Jobs shorter than ' + Math.round(U.metadata.min_run_s / 60) + ' min are left out.';
+
+    // GPU-hours of finished jobs, split by the peak they reached; per hour for 24 h, else per day.
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark' || skinOn();
+    const hourly = gpusHours <= 24, len = hourly ? 13 : 10, bins = [];
+    const step = hourly ? 3600 : 86400;
+    for (let t = cut; t < nowS + step; t += step / 2) {   // half steps: no bin is skipped at a clock change
+      const b = toZonedTimes([iso(Math.min(t, nowS))])[0].slice(0, len);
+      if (bins[bins.length - 1] !== b) bins.push(b);
+    }
+    const binAt = Object.fromEntries(bins.map((b, i) => [b, i]));
+    const sel = J.end.map((e, i) => i).filter(i => J.end[i] >= cut);
+    const ends = toZonedTimes(sel.map(i => iso(J.end[i])));
+    const hrs = i => J.run_s[i] * J.gpus[i] / 3600;
+    const y = UTIL_BANDS.map(() => bins.map(() => 0));
+    sel.forEach((i, k) => {
+      const b = binAt[ends[k].slice(0, len)];
+      if (b !== undefined) y[UTIL_BANDS.findIndex(([lo, hi]) => J.peak[i] >= lo && J.peak[i] < hi)][b] += hrs(i);
+    });
+    const x = bins.map(b => hourly ? b + ':00:00' : b);
+    const bars = UTIL_BANDS.map(([, , name], k) => ({ x, y: y[k], name, type: 'bar',
+      marker: { color: UTIL_COLORS[dark ? 'dark' : 'light'][k], line: { width: 1, color: colors.bg } },
+      hovertemplate: '%{y:.1f} GPU-hours<extra>peak ' + name + '</extra>' }));
+    const L = chartLayout(colors, 'Finished jobs: GPU-hours by peak utilization', 'GPU-hours per ' + (hourly ? 'hour' : 'day'), x, 0);
+    Object.assign(L.title, { x: 0.015, xanchor: 'left' });   // clear of the toolbar
+    L.barmode = 'stack'; L.bargap = 0.15; L.xaxis.type = 'date'; L.legend.traceorder = 'reversed';
+    Plotly.react('chart-util-days', sel.length ? bars : [], sel.length ? L : withEmptyState(L, 'No GPU jobs finished in this period', x, colors),
+                 { responsive: true, displayModeBar: true });
+
+    // My running jobs, live. A gap longer than two samples breaks the line.
+    const lt = [], lu = [], lg = [];
+    U.live.t.forEach((t, i) => {
+      if (t < cut) return;
+      if (lt.length && t - lt[lt.length - 1] > 1500) { lt.push(lt[lt.length - 1] + 1); lu.push(null); lg.push(null); }
+      lt.push(t); lu.push(U.live.util[i]); lg.push(U.live.gpus[i]);
+    });
+    const lx = toZonedTimes(lt.map(iso));
+    const L2 = chartLayout(colors, me + '\'s running jobs: GPU utilization', 'Mean over running GPUs (%)', lx, 0);
+    Object.assign(L2.title, { x: 0.015, xanchor: 'left' });
+    L2.xaxis.tickangle = 0; L2.xaxis.nticks = 8;
+    L2.yaxis.range = [0, 105]; L2.showlegend = false; L2.xaxis.type = 'date';
+    // Sampling is recent: start the axis at the first sample instead of days of nothing.
+    L2.xaxis.range = toZonedTimes([iso(Math.max(cut, (U.metadata.samples_since || cut) - 3600)), iso(nowS)]);
+    Plotly.react('chart-util-live', lt.length ? [{ x: lx, y: lu, customdata: lg, name: me, type: 'scatter', mode: lt.length > 150 ? 'lines' : 'lines+markers',
+        connectgaps: false, line: { width: 2, color: userColor(pageColors, me).color }, marker: { size: 6, color: userColor(pageColors, me).color },
+        hovertemplate: '%{y:.0f}% over %{customdata} GPUs<extra></extra>' }] : [],
+      lt.length ? L2 : withEmptyState(L2, 'No running jobs of ' + me + ' sampled in this period', toZonedTimes([iso(cut), iso(nowS)]), colors),
+      { responsive: true, displayModeBar: true });
+
+    // Per user.
+    const per = {};
+    sel.forEach(i => {
+      const p = per[U.users[J.user[i]]] || (per[U.users[J.user[i]]] = { jobs: 0, h: 0, peak: 0, low: 0, mem: 0, avgH: 0, avg: 0 }), g = hrs(i);
+      p.jobs++; p.h += g; p.peak += g * J.peak[i]; p.mem = Math.max(p.mem, J.mem_gb[i] || 0);
+      if (J.peak[i] < 50) p.low += g;
+      if (J.avg[i] !== null) { p.avgH += g; p.avg += g * J.avg[i]; }
+    });
+    document.querySelector('#gpu-util-table thead').innerHTML = '<tr><th>User</th><th>Finished jobs</th><th>GPU-hours</th>' +
+      '<th title="Mean of the jobs\' peak utilization, weighted by GPU-hours">Peak utilization</th>' +
+      '<th title="GPU-hours of jobs whose GPU never reached 50%">GPU-hours that never reached 50%</th>' +
+      '<th title="Largest GPU memory any of the jobs used, per GPU. Cards: L4 24 GB, RTX Pro 6000 96 GB, B200 180 GB">Most GPU memory</th>' +
+      '<th title="From samples every 10 min while the job ran; jobs with 3 or more samples">Average utilization</th></tr>';
+    document.querySelector('#gpu-util-table tbody').innerHTML = Object.entries(per).sort((a, b) => b[1].h - a[1].h).map(([u, p]) =>
+      '<tr><td>' + swatch(pageColors, u) + esc(u) + '</td><td>' + p.jobs.toLocaleString() + '</td><td>' + p.h.toFixed(p.h < 10 ? 1 : 0) + '</td><td>' +
+      Math.round(p.peak / p.h) + '%</td><td>' + (p.low ? p.low.toFixed(p.low < 10 ? 1 : 0) + ' (' + Math.round(100 * p.low / p.h) + '%)' : '0') + '</td><td>' +
+      p.mem.toFixed(p.mem < 10 ? 1 : 0) + ' GB</td><td>' + (p.avgH ? Math.round(p.avg / p.avgH) + '%' : '–') + '</td></tr>').join('') ||
+      '<tr><td colspan="7">No GPU jobs finished in this period</td></tr>';
   }
 
   document.querySelectorAll('.grange-btn').forEach(b => b.addEventListener('click', () => {

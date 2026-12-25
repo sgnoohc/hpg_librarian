@@ -61,7 +61,9 @@ Generates interactive dashboards showing CPU, GPU, memory, and job usage per use
   CPU/memory use against the limits. Below: free GPUs on HiPerGator by type, and GPUs in use and
   waiting over 24 h to 30 days for each QoS. QoSes are picked by their Slurm GPU limit, so a new one
   shows up once it is in `DATA_FILES`. Users keep their QoS-tab color unless two QoSes gave the same
-  color to different people
+  color to different people. "Busy now" and "How busy the GPUs are" show GPU utilization: GPU-hours
+  by the peak utilization the job reached, a live line for the collecting user's running jobs, and a
+  per-user table. See "GPU Utilization" below
 - "GPU weather" tab: cluster-wide GPU conditions from every user's GPU jobs. Right now
   (GPUs in use / free / offline per type, jobs waiting for GPUs vs held by their own
   group's limit, wait to start in the last 24 h and 1 h), wait by job size, 30-day
@@ -318,6 +320,22 @@ Both CSVs are also published to GitHub Pages under `gpu_usage/`.
 ./gpu_monthly.py 2026-04 2026-05      # backfill specific months (only ~6 months exist in Slurm)
 ./gpu_monthly.py --qos avery,p.chang  # other QoS
 ```
+
+## GPU Utilization
+
+`gpu_util.py` (run by `run.sh` every 10 min) records how busy the GPUs of our QoSes are, from Slurm's own
+NVML sampling (TRES `gres/gpuutil`, `gres/gpumem`):
+
+- **Finished jobs, every user** (`sacct`): the job's **peak** utilization and GPU memory, in
+  `gpu_util/jobs_<YYYY-MM>.csv` (permanent; Slurm has these since about 2026-10-10). Slurm keeps no average:
+  `TRESUsageInAve` equals `TRESUsageInMax` after the job ends, and a job that was idle for half its life still
+  reads 100. Use it to find GPUs that were never busy, not to measure efficiency.
+- **Running jobs of the user running the script** (`sstat`): utilization at that moment, in
+  `gpu_util/samples_<YYYY-MM>.csv`. Jobs with 3 or more samples get a true average. Slurm refuses `sstat` on
+  other users' jobs, so theirs show up only once they finish.
+
+Utilization of a multi-GPU job is a sum over its GPUs in Slurm; the files hold it per GPU.
+`./gpu_util.py --backfill 75` loads the finished jobs of the last 75 days.
 
 ## GPU Weather
 

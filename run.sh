@@ -26,6 +26,10 @@ fi
 # the GPUs in use / queue right now -> gpu_weather/gpu_weather.json.
 ./gpu_weather.py >> $HOME/scron/logs/gpu_weather.log 2>&1 || \
     { rc=$?; echo "$(date '+%Y-%m-%d %H:%M:%S') gpu_weather.py FAILED (exit $rc)" >> $LOG; }
+# How busy our GPUs are: peak utilization of every finished GPU job, live samples of
+# our own running ones -> gpu_util/gpu_util.json.
+./gpu_util.py >> $HOME/scron/logs/gpu_util.log 2>&1 || \
+    { rc=$?; echo "$(date '+%Y-%m-%d %H:%M:%S') gpu_util.py FAILED (exit $rc)" >> $LOG; }
 module reset
 
 scp *_avery.{pdf,png} uaf-10:~/public_html/hpg/usage/
@@ -40,7 +44,7 @@ scp -r gpu_usage uaf-10:~/public_html/hpg/usage/
 STORAGE_JSON=$(ls storage/*.json 2>/dev/null | grep -vE '_(colors|people)\.json$')
 [ -n "$STORAGE_JSON" ] && scp $STORAGE_JSON uaf-10:~/public_html/hpg/usage/storage/
 # GPU weather: dashboard JSON only (the job CSVs stay here).
-scp gpu_weather/gpu_weather.json uaf-10:~/public_html/hpg/usage/
+scp gpu_weather/gpu_weather.json gpu_util/gpu_util.json uaf-10:~/public_html/hpg/usage/
 
 # Deploy to GitHub Pages
 module load git
